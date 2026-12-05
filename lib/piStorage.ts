@@ -11,6 +11,7 @@ export interface SavedSlotState {
   panY: number;
   scale: number;
   rotation: number;
+  flipX?: boolean;
 }
 
 export interface SavedSheetState {

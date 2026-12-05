@@ -41,6 +41,7 @@ import {
   Undo2,
   Redo2,
   FileText,
+  FlipHorizontal2,
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import {
@@ -115,6 +116,7 @@ interface GridSlot {
   panY: number;
   scale: number;
   rotation: number;
+  flipX: boolean;
 }
 
 interface AssemblySheet {
@@ -174,6 +176,7 @@ function createEmptySlots(): GridSlot[] {
     panY: 0,
     scale: 1,
     rotation: 0,
+    flipX: false,
   }));
 }
 
@@ -554,6 +557,7 @@ export default function FaceEditor() {
         panY: 0,
         scale,
         rotation: photo.faceBox.angle,
+        flipX: false,
       };
     } else {
       const scale = (holeAbsR * 2.2) / Math.min(photo.img.width, photo.img.height);
@@ -565,6 +569,7 @@ export default function FaceEditor() {
         panY: 0,
         scale,
         rotation: 0,
+        flipX: false,
       };
     }
   };
@@ -584,6 +589,7 @@ export default function FaceEditor() {
           panY: Number(sl.panY.toFixed(2)),
           scale: Number(sl.scale.toFixed(4)),
           rotation: Number(sl.rotation.toFixed(2)),
+          flipX: Boolean(sl.flipX),
         })),
       })),
     }),
@@ -618,6 +624,7 @@ export default function FaceEditor() {
             panY: savedSlot.panY ?? 0,
             scale: savedSlot.scale ?? 1,
             rotation: savedSlot.rotation ?? 0,
+            flipX: Boolean(savedSlot.flipX),
           };
         }
         return {
@@ -1259,7 +1266,7 @@ export default function FaceEditor() {
         ctx.clip();
         ctx.translate(holeAbsX + slot.panX, holeAbsY + slot.panY);
         ctx.rotate((slot.rotation * Math.PI) / 180);
-        ctx.scale(slot.scale, slot.scale);
+        ctx.scale(slot.flipX ? -slot.scale : slot.scale, slot.scale);
         ctx.drawImage(photoObj.img, -slot.faceCenterX, -slot.faceCenterY);
         ctx.restore();
       }
@@ -1805,6 +1812,23 @@ export default function FaceEditor() {
                   </div>
 
                   <button
+                    onClick={() =>
+                      updateSlotTransform(selectedSlot.slotIndex, {
+                        flipX: !selectedSlot.flipX,
+                      })
+                    }
+                    title="Voltear cara horizontalmente"
+                    className={`px-3 py-1.5 rounded-xl backdrop-blur-xl border text-sm font-medium flex items-center gap-1.5 transition cursor-pointer ${
+                      selectedSlot.flipX
+                        ? 'bg-amber-400/25 border-amber-300/45 text-amber-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                        : 'bg-white/[0.08] hover:bg-white/[0.15] border-white/[0.14] text-slate-100'
+                    }`}
+                  >
+                    <FlipHorizontal2 size={15} />
+                    Voltear
+                  </button>
+
+                  <button
                     onClick={recenterSelectedFace}
                     className="px-3 py-1.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 backdrop-blur-xl border border-indigo-300/30 text-sm font-medium text-indigo-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] transition cursor-pointer"
                   >
@@ -2010,7 +2034,7 @@ export default function FaceEditor() {
                             ref={isSelected ? activeGroupRef : null}
                             x={anchorX}
                             y={anchorY}
-                            scaleX={slot.scale}
+                            scaleX={slot.flipX ? -slot.scale : slot.scale}
                             scaleY={slot.scale}
                             rotation={slot.rotation}
                             draggable
@@ -2044,7 +2068,7 @@ export default function FaceEditor() {
                               const node = e.target;
                               node.position({ x: anchorX, y: anchorY });
                               updateSlotTransform(slot.slotIndex, {
-                                scale: node.scaleX(),
+                                scale: Math.abs(node.scaleY()),
                                 rotation: node.rotation(),
                               });
                             }}
