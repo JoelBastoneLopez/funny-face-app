@@ -25,6 +25,42 @@ import {
   Loader2,
 } from 'lucide-react';
 
+// ============================================================================
+// CONFIGURACIÓN DE ARCHIVOS PRECARGADOS (ubicados en /public/templates y /public/faces)
+// ============================================================================
+const PRELOADED_TEMPLATES = [
+  './templates/plantilla-1.png',
+  './templates/plantilla-2.png',
+  './templates/plantilla-3.png',
+  './templates/plantilla-4.png',
+  './templates/plantilla-5.png',
+  './templates/plantilla-6.png',
+];
+
+const PRELOADED_FACES = [
+  './faces/persona-01.jpg',
+  './faces/persona-02.jpg',
+  './faces/persona-03.jpg',
+  './faces/persona-04.jpg',
+  './faces/persona-05.jpg',
+  './faces/persona-06.jpg',
+  './faces/persona-07.jpg',
+  './faces/persona-08.jpg',
+  './faces/persona-09.jpg',
+  './faces/persona-10.jpg',
+  './faces/persona-11.jpg',
+  './faces/persona-12.jpg',
+  './faces/persona-13.jpg',
+  './faces/persona-14.jpg',
+  './faces/persona-15.jpg',
+  './faces/persona-16.jpg',
+  './faces/persona-17.jpg',
+];
+
+// true = deja las caras ya puestas en los personajes al abrir la web
+// false = deja las 17 fotos listas en la bandeja izquierda para asignarlas manualmente o con 1 clic
+const AUTO_FILL_ON_LOAD = true;
+
 interface HoleSlot {
   id: string;
   x: number;
@@ -58,40 +94,41 @@ interface UploadedPhoto {
 
 interface LoadingState {
   models: boolean;
+  preloading: boolean;
   templates: { active: boolean; current: number; total: number };
   photos: { active: boolean; current: number; total: number };
   autoFill: boolean;
   exporting: boolean;
 }
 
-
 const TUTORIAL_STEPS = [
   {
-    title: '1. Cargá tus plantillas',
+    title: '1. Planillas y rostros precargados',
     description:
-      'Subí una o varias planillas en PNG (con huecos transparentes) o JPG (con círculos negros). El sistema detecta automáticamente cada personaje y su posición.',
-    tip: 'Podés cargar varias hojas juntas y alternar entre ellas desde el selector superior.',
+      'Ya tenés listas las 7 plantillas navideñas en la barra superior y las 17 fotos en el panel izquierdo. Podés navegar entre cada planilla para revisarlas o editarlas.',
+    tip: 'También podés sumar más plantillas o fotos nuevas en cualquier momento con los botones Cargar y Subir.',
   },
   {
-    title: '2. Subí las fotos y usá la IA',
+    title: '2. Cambiar o reasignar personas',
     description:
-      'Seleccioná todas las fotos juntas. La IA ubica los ojos y la nariz de cada persona, endereza la inclinación y centra el rostro en el hueco.',
-    tip: 'También podés arrastrar cualquier foto desde la bandeja y soltarla directamente encima de un personaje.',
+      'Si querés cambiar quién va en cada personaje, arrastrá cualquier foto desde la bandeja izquierda y soltala directamente encima del cuerpo.',
+    tip: 'Con el botón "Auto-completar con IA" podés volver a distribuir todas las fotos automáticamente.',
   },
   {
     title: '3. Ajuste fino desde el pivote central',
     description:
-      'Hacé clic sobre cualquier cara para abrir el marco de edición. Al estirar desde cualquier vértice o girar el nodo superior, la imagen escala y rota exactamente sobre el punto central.',
-    tip: 'Usá la rueda del mouse sobre la hoja para hacer zoom y arrastrá el fondo para moverte libremente.',
+      'Hacé clic sobre cualquier cara para abrir el marco de edición. Estirá desde las esquinas para escalar o girá desde el nodo superior; todo ocurre sobre el pivote central.',
+    tip: 'Cuando termines cada hoja, tocá "Exportar PNG" arriba a la derecha para descargarla en calidad original.',
   },
 ];
 
 export default function FaceEditor() {
   const [aiReady, setAiReady] = useState(false);
-  const [status, setStatus] = useState('Descargando modelos de IA...');
+  const [status, setStatus] = useState('Iniciando estudio...');
 
   const [loading, setLoading] = useState<LoadingState>({
     models: true,
+    preloading: true,
     templates: { active: false, current: 0, total: 0 },
     photos: { active: false, current: 0, total: 0 },
     autoFill: false,
@@ -117,21 +154,26 @@ export default function FaceEditor() {
   const transformerRef = useRef<Konva.Transformer>(null);
   const activeGroupRef = useRef<Konva.Group>(null);
   const pivotDotRef = useRef<Konva.Circle>(null);
+  const hasBootstrappedRef = useRef(false);
 
   const activeSheet = sheets[activeSheetIdx] || null;
   const selectedSlot = activeSheet?.slots.find((s) => s.id === selectedSlotId) || null;
   const isAnyBusy =
-    loading.templates.active || loading.photos.active || loading.autoFill || loading.exporting;
+    loading.preloading ||
+    loading.templates.active ||
+    loading.photos.active ||
+    loading.autoFill ||
+    loading.exporting;
 
   useEffect(() => {
-    const seen = localStorage.getItem('funny_face_studio_v3_seen');
+    const seen = localStorage.getItem('holiday_face_studio_preloaded_v1');
     if (!seen) {
       setShowTutorial(true);
     }
   }, []);
 
   const closeTutorial = () => {
-    localStorage.setItem('funny_face_studio_v3_seen', 'true');
+    localStorage.setItem('holiday_face_studio_preloaded_v1', 'true');
     setShowTutorial(false);
     setTutorialStep(0);
   };
@@ -148,26 +190,157 @@ export default function FaceEditor() {
     return () => window.removeEventListener('resize', updateSize);
   }, []);
 
-  // 1. Carga de modelos con estado visible
+  const loadImage = (src: string): Promise<HTMLImageElement> =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = (err) => reject(err);
+      img.src = src;
+    });
+
+  // Bootstrapping completo: 1) Modelos IA -> 2) 7 Plantillas -> 3) 17 Fotos -> 4) Auto-encuadre
   useEffect(() => {
-    const loadModels = async () => {
-      setLoading((prev) => ({ ...prev, models: true }));
+    if (hasBootstrappedRef.current) return;
+    hasBootstrappedRef.current = true;
+
+    const initStudio = async () => {
       try {
+        // Paso 1: Modelos IA
+        setStatus('Descargando modelos de IA facial...');
         const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
         await Promise.all([
           faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),
           faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),
         ]);
         setAiReady(true);
-        setStatus('IA lista · Subí tus plantillas');
-      } catch (e) {
-        setStatus('Error de conexión al cargar modelos de IA');
-        console.error(e);
-      } finally {
         setLoading((prev) => ({ ...prev, models: false }));
+
+        // Paso 2: Precargar las 7 plantillas
+        const loadedSheets: TemplateSheet[] = [];
+        for (let i = 0; i < PRELOADED_TEMPLATES.length; i++) {
+          setStatus(`Cargando plantilla ${i + 1} de ${PRELOADED_TEMPLATES.length}...`);
+          await new Promise((r) => setTimeout(r, 20));
+          try {
+            const img = await loadImage(PRELOADED_TEMPLATES[i]);
+            const { cleanCanvas, slots } = extractSlotsFromTemplate(img);
+            loadedSheets.push({
+              id: `preset-sheet-${i}`,
+              name: `Planilla ${i + 1}`,
+              width: img.width,
+              height: img.height,
+              cleanCanvas,
+              slots,
+            });
+          } catch {
+            console.warn('No se encontró plantilla precargada:', PRELOADED_TEMPLATES[i]);
+          }
+        }
+
+        if (loadedSheets.length > 0) {
+          const first = loadedSheets[0];
+          const fitScale = Math.min((window.innerHeight - 140) / first.height, 0.72);
+          setStageScale(fitScale);
+          setStagePos({
+            x: Math.max(40, (window.innerWidth - 328 - first.width * fitScale) / 2),
+            y: 28,
+          });
+        }
+
+        // Paso 3: Precargar y analizar las 17 fotos
+        const loadedPhotos: UploadedPhoto[] = [];
+        setLoading((prev) => ({
+          ...prev,
+          photos: { active: true, current: 0, total: PRELOADED_FACES.length },
+        }));
+
+        for (let i = 0; i < PRELOADED_FACES.length; i++) {
+          setLoading((prev) => ({
+            ...prev,
+            photos: { active: true, current: i + 1, total: PRELOADED_FACES.length },
+          }));
+          setStatus(`Analizando rostro ${i + 1} de ${PRELOADED_FACES.length}...`);
+
+          try {
+            const url = PRELOADED_FACES[i];
+            const img = await loadImage(url);
+            let faceBox: UploadedPhoto['faceBox'] = undefined;
+
+            const options = new faceapi.SsdMobilenetv1Options({ minConfidence: 0.35 });
+            const detection = await faceapi.detectSingleFace(img, options).withFaceLandmarks();
+
+            if (detection) {
+              const box = detection.detection.box;
+              const leftEye = detection.landmarks.getLeftEye();
+              const rightEye = detection.landmarks.getRightEye();
+              const nose = detection.landmarks.getNose();
+
+              const eyeCenterX = (leftEye[0].x + rightEye[3].x) / 2;
+              const eyeCenterY = (leftEye[0].y + rightEye[3].y) / 2;
+              const noseBridge = nose[1] || { x: eyeCenterX, y: eyeCenterY + box.height * 0.1 };
+              const angleRad = Math.atan2(
+                rightEye[3].y - leftEye[0].y,
+                rightEye[3].x - leftEye[0].x
+              );
+
+              faceBox = {
+                x: (eyeCenterX + noseBridge.x) / 2,
+                y: (eyeCenterY + noseBridge.y) / 2,
+                width: box.width,
+                height: box.height,
+                angle: -(angleRad * 180) / Math.PI,
+              };
+            }
+
+            const photoObj: UploadedPhoto = {
+              id: `preset-photo-${i}`,
+              name: `Persona ${i + 1}`,
+              url,
+              img,
+              faceBox,
+            };
+            loadedPhotos.push(photoObj);
+            setPhotos([...loadedPhotos]);
+          } catch {
+            console.warn('No se encontró foto precargada:', PRELOADED_FACES[i]);
+          }
+        }
+
+        // Paso 4: Autocompletar si está activado (rotando las 17 fotos si hay más huecos)
+        if (AUTO_FILL_ON_LOAD && loadedSheets.length > 0 && loadedPhotos.length > 0) {
+          let cursor = 0;
+          const populatedSheets = loadedSheets.map((sheet) => ({
+            ...sheet,
+            slots: sheet.slots.map((slot) => {
+              const photo = loadedPhotos[cursor % loadedPhotos.length];
+              cursor++;
+              return { ...slot, ...fitPhotoToSlot(slot, photo) };
+            }),
+          }));
+          setSheets(populatedSheets);
+          setStatus(
+            `Listo · ${loadedSheets.length} planillas y ${loadedPhotos.length} rostros cargados`
+          );
+        } else {
+          setSheets(loadedSheets);
+          setStatus(
+            `Listo · ${loadedSheets.length} planillas y ${loadedPhotos.length} fotos disponibles`
+          );
+        }
+      } catch (e) {
+        console.error(e);
+        setStatus('Error al inicializar el estudio');
+      } finally {
+        setLoading((prev) => ({
+          ...prev,
+          models: false,
+          preloading: false,
+          photos: { active: false, current: 0, total: 0 },
+        }));
       }
     };
-    loadModels();
+
+    initStudio();
   }, []);
 
   useEffect(() => {
@@ -209,14 +382,6 @@ export default function FaceEditor() {
       reader.readAsDataURL(file);
     });
 
-  const loadImage = (src: string): Promise<HTMLImageElement> =>
-    new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.src = src;
-    });
-
-  // 2. Carga secuencial de plantillas con progreso visible
   const handleTemplateUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
@@ -236,7 +401,6 @@ export default function FaceEditor() {
       }));
       setStatus(`Escaneando plantilla ${idx + 1} de ${files.length}...`);
 
-      // Ceder un frame para que React pinte el spinner antes del cálculo pesado de píxeles
       await new Promise((r) => setTimeout(r, 30));
 
       const dataUrl = await readFileAsDataURL(files[idx]);
@@ -255,7 +419,7 @@ export default function FaceEditor() {
       setSheets((prev) => {
         const updated = [...prev, newSheet];
         if (prev.length === 0) {
-          const fitScale = Math.min((window.innerHeight - 130) / img.height, 0.72);
+          const fitScale = Math.min((window.innerHeight - 140) / img.height, 0.72);
           setStageScale(fitScale);
           setStagePos({
             x: Math.max(40, (window.innerWidth - 328 - img.width * fitScale) / 2),
@@ -270,7 +434,7 @@ export default function FaceEditor() {
       ...prev,
       templates: { active: false, current: 0, total: 0 },
     }));
-    setStatus(`Plantillas cargadas · Listas para recibir fotos`);
+    setStatus('Plantillas actualizadas');
   };
 
   function extractSlotsFromTemplate(img: HTMLImageElement) {
@@ -366,7 +530,6 @@ export default function FaceEditor() {
     return { cleanCanvas: tempCanvas, slots: found };
   }
 
-  // 3. Carga de fotos con barra de progreso y actualización progresiva
   const handlePhotosUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
@@ -429,7 +592,6 @@ export default function FaceEditor() {
         faceBox,
       };
 
-      // Agrega cada foto apenas termina su análisis para feedback inmediato
       setPhotos((prev) => [...prev, analyzedPhoto]);
     }
 
@@ -437,7 +599,7 @@ export default function FaceEditor() {
       ...prev,
       photos: { active: false, current: 0, total: 0 },
     }));
-    setStatus(`${files.length} fotos listas (${detectedCount} rostros detectados)`);
+    setStatus(`${files.length} fotos agregadas (${detectedCount} rostros detectados)`);
   };
 
   const fitPhotoToSlot = (slot: HoleSlot, photo: UploadedPhoto): Partial<HoleSlot> => {
@@ -468,12 +630,11 @@ export default function FaceEditor() {
     }
   };
 
-  // 4. Auto-completar con loading visible
   const handleAutoFillAll = async () => {
     if (!photos.length || !sheets.length) return;
 
     setLoading((prev) => ({ ...prev, autoFill: true }));
-    setStatus('Encuadrando rostros en los personajes...');
+    setStatus('Encuadrando rostros en todas las planillas...');
 
     await new Promise((r) => setTimeout(r, 180));
 
@@ -483,8 +644,8 @@ export default function FaceEditor() {
     const updatedSheets = sheets.map((sheet) => ({
       ...sheet,
       slots: sheet.slots.map((slot) => {
-        if (photoCursor >= photos.length) return slot;
-        const photo = photos[photoCursor++];
+        const photo = photos[photoCursor % photos.length];
+        photoCursor++;
         assignedCount++;
         return { ...slot, ...fitPhotoToSlot(slot, photo) };
       }),
@@ -493,7 +654,7 @@ export default function FaceEditor() {
     setSheets(updatedSheets);
     setSelectedSlotId(null);
     setLoading((prev) => ({ ...prev, autoFill: false }));
-    setStatus(`${assignedCount} caras ubicadas y centradas`);
+    setStatus(`${assignedCount} personajes encuadrados`);
   };
 
   const assignPhotoToSpecificSlot = (slotId: string, photoId: string) => {
@@ -570,7 +731,6 @@ export default function FaceEditor() {
     });
   };
 
-  // 5. Exportación con estado de carga visible
   const handleExportSheet = () => {
     if (!stageRef.current || !activeSheet || loading.exporting) return;
     setSelectedSlotId(null);
@@ -598,7 +758,7 @@ export default function FaceEditor() {
         stage.position(oldPos);
 
         const link = document.createElement('a');
-        link.download = `${activeSheet.name.toLowerCase().replace(/\s+/g, '-')}-lista.png`;
+        link.download = `${activeSheet.name.toLowerCase().replace(/\s+/g, '-')}-holiday.png`;
         link.href = dataURL;
         link.click();
 
@@ -621,7 +781,6 @@ export default function FaceEditor() {
         <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-indigo-400/30 to-transparent pointer-events-none" />
 
         <div className="flex items-center gap-4">
-          {/* Logo al doble de tamaño (64x64px) con glow lento cuando carga */}
           <div
             className={`w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500/20 to-indigo-500/20 border overflow-hidden flex items-center justify-center shrink-0 transition-all duration-500 ${
               loading.models || isAnyBusy
@@ -631,7 +790,7 @@ export default function FaceEditor() {
           >
             <img
               src="./logo.png"
-              alt="Funny Face Studio"
+              alt="Holiday Face Studio"
               className="w-full h-full object-cover"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.display = 'none';
@@ -639,10 +798,9 @@ export default function FaceEditor() {
             />
           </div>
 
-          {/* Título a la altura del ícono + estado/loading al lado */}
           <div className="flex items-center gap-4">
             <h1 className="text-[24px] font-bold tracking-[-0.025em] text-white leading-none">
-              Funny Face Studio
+              Holiday Face Studio
             </h1>
 
             <div
@@ -657,9 +815,7 @@ export default function FaceEditor() {
               ) : (
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${
-                    aiReady
-                      ? 'bg-emerald-400 shadow-[0_0_8px_#34D399]'
-                      : 'bg-rose-400'
+                    aiReady ? 'bg-emerald-400 shadow-[0_0_8px_#34D399]' : 'bg-rose-400'
                   }`}
                 />
               )}
@@ -667,13 +823,12 @@ export default function FaceEditor() {
                 {status}
               </span>
             </div>
-            <div className="byjoe"> by Joel Bastone Lopez</div>
           </div>
         </div>
 
         {/* Selector de Planillas */}
         {sheets.length > 0 && (
-          <div className="flex items-center bg-[#090B10]/80 p-1 rounded-xl border border-white/[0.08]">
+          <div className="flex items-center bg-[#090B10]/80 p-1 rounded-xl border border-white/[0.08] max-w-[460px] overflow-x-auto">
             {sheets.map((s, idx) => {
               const filledCount = s.slots.filter((sl) => sl.photoId).length;
               const isActive = idx === activeSheetIdx;
@@ -684,7 +839,7 @@ export default function FaceEditor() {
                     setActiveSheetIdx(idx);
                     setSelectedSlotId(null);
                   }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 active:scale-[0.97] flex items-center gap-2 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 active:scale-[0.97] flex items-center gap-1.5 cursor-pointer shrink-0 ${
                     isActive
                       ? 'bg-indigo-600 text-white shadow-md shadow-indigo-950/60'
                       : 'text-slate-400 hover:text-white'
@@ -693,9 +848,7 @@ export default function FaceEditor() {
                   <span>{s.name}</span>
                   <span
                     className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
-                      isActive
-                        ? 'bg-black/25 text-indigo-100'
-                        : 'bg-white/[0.06] text-slate-400'
+                      isActive ? 'bg-black/25 text-indigo-100' : 'bg-white/[0.06] text-slate-400'
                     }`}
                   >
                     {filledCount}/{s.slots.length}
@@ -759,7 +912,7 @@ export default function FaceEditor() {
                   <Layers size={13} className="text-indigo-400" />
                 </div>
                 <span className="text-xs font-semibold tracking-tight text-white">
-                  1. Plantillas
+                  1. Plantillas ({sheets.length})
                 </span>
               </div>
               <label
@@ -776,7 +929,7 @@ export default function FaceEditor() {
                   </>
                 ) : (
                   <>
-                    <Plus size={13} /> Cargar
+                    <Plus size={13} /> Agregar
                   </>
                 )}
                 <input
@@ -790,7 +943,7 @@ export default function FaceEditor() {
               </label>
             </div>
             <p className="text-[11px] text-slate-400 mt-2 leading-relaxed">
-              PNG con transparencia o JPG con huecos oscuros.
+              Cambía entre las planillas arriba o sumá nuevas hojas.
             </p>
           </div>
 
@@ -819,7 +972,7 @@ export default function FaceEditor() {
                   </>
                 ) : (
                   <>
-                    <Upload size={12} /> Subir
+                    <Upload size={12} /> Subir más
                   </>
                 )}
                 <input
@@ -833,7 +986,6 @@ export default function FaceEditor() {
               </label>
             </div>
 
-            {/* Barra de progreso visible al analizar lote de fotos */}
             {loading.photos.active && (
               <div className="mb-3 p-2.5 rounded-xl bg-[#0E1117] border border-amber-400/20">
                 <div className="flex items-center justify-between text-[11px] mb-1.5">
@@ -854,7 +1006,6 @@ export default function FaceEditor() {
               </div>
             )}
 
-            {/* Acción Estrella en Ámbar Dorado Cálido */}
             <button
               type="button"
               onClick={handleAutoFillAll}
@@ -873,38 +1024,28 @@ export default function FaceEditor() {
               )}
             </button>
 
-            {photos.length === 0 && !loading.photos.active ? (
-              <div className="flex-1 rounded-xl border border-dashed border-white/10 flex flex-col items-center justify-center text-center p-4">
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Subí las fotos para detectar los rostros y encuadrarlos automáticamente.
-                </p>
-              </div>
-            ) : (
-              <>
-                <p className="text-[11px] text-slate-400 mb-2">
-                  Arrastrá una foto hacia un personaje o usá auto-completar.
-                </p>
-                <div className="grid grid-cols-3 gap-2 overflow-y-auto pr-1 flex-1 content-start">
-                  {photos.map((photo) => (
-                    <div
-                      key={photo.id}
-                      draggable
-                      onDragStart={() => setDraggedPhotoId(photo.id)}
-                      onDragEnd={() => setDraggedPhotoId(null)}
-                      className="relative aspect-square rounded-xl overflow-hidden border border-white/10 hover:border-amber-400 cursor-grab active:cursor-grabbing active:scale-95 transition-transform bg-black/40"
-                    >
-                      <img src={photo.url} alt="" className="w-full h-full object-cover" />
-                      {photo.faceBox && (
-                        <span
-                          title="Rostro detectado por IA"
-                          className="absolute bottom-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0E1117]"
-                        />
-                      )}
-                    </div>
-                  ))}
+            <p className="text-[11px] text-slate-400 mb-2">
+              Arrastrá una foto hacia cualquier personaje para reemplazar su cara.
+            </p>
+            <div className="grid grid-cols-3 gap-2 overflow-y-auto pr-1 flex-1 content-start">
+              {photos.map((photo) => (
+                <div
+                  key={photo.id}
+                  draggable
+                  onDragStart={() => setDraggedPhotoId(photo.id)}
+                  onDragEnd={() => setDraggedPhotoId(null)}
+                  className="relative aspect-square rounded-xl overflow-hidden border border-white/10 hover:border-amber-400 cursor-grab active:cursor-grabbing active:scale-95 transition-transform group bg-black/40"
+                >
+                  <img src={photo.url} alt="" className="w-full h-full object-cover" />
+                  {photo.faceBox && (
+                    <span
+                      title="Rostro detectado por IA"
+                      className="absolute bottom-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0E1117]"
+                    />
+                  )}
                 </div>
-              </>
-            )}
+              ))}
+            </div>
           </div>
         </aside>
 
@@ -933,21 +1074,15 @@ export default function FaceEditor() {
         >
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(99,102,241,0.07),transparent_65%)] pointer-events-none" />
 
-          {/* OVERLAY DE LOADING AL ESCANEAR PLANTILLAS O EXPORTAR */}
-          {(loading.templates.active || loading.exporting) && (
-            <div className="absolute inset-0 z-30 bg-[#080A0F]/75 backdrop-blur-md flex flex-col items-center justify-center gap-3">
-              <div className="px-5 py-4 rounded-2xl bg-[#151923] border border-white/10 shadow-2xl flex items-center gap-3">
-                <Loader2 size={20} className="text-indigo-400 animate-spin" />
+          {/* OVERLAY DE LOADING */}
+          {(loading.preloading || loading.templates.active || loading.exporting) && (
+            <div className="absolute inset-0 z-30 bg-[#080A0F]/80 backdrop-blur-md flex flex-col items-center justify-center gap-3">
+              <div className="px-6 py-4 rounded-2xl bg-[#151923] border border-white/10 shadow-2xl flex items-center gap-3.5 animate-slow-glow">
+                <Loader2 size={22} className="text-amber-400 animate-spin" />
                 <div>
-                  <p className="text-xs font-semibold text-white">
-                    {loading.templates.active
-                      ? `Procesando plantilla ${loading.templates.current} de ${loading.templates.total}`
-                      : 'Exportando imagen en resolución original'}
-                  </p>
+                  <p className="text-xs font-semibold text-white">{status}</p>
                   <p className="text-[11px] text-slate-400 mt-0.5">
-                    {loading.templates.active
-                      ? 'Detectando automáticamente los círculos de los rostros...'
-                      : 'Preparando archivo PNG de alta calidad...'}
+                    Preparando el estudio de edición...
                   </p>
                 </div>
               </div>
@@ -967,7 +1102,7 @@ export default function FaceEditor() {
                 <span className="text-[11px] text-slate-400">Escala</span>
                 <input
                   type="range"
-                  min={0.1}
+                  min={0.05}
                   max={2.5}
                   step={0.01}
                   value={selectedSlot.scale}
@@ -1015,17 +1150,17 @@ export default function FaceEditor() {
           {/* CONTROLES DE ZOOM */}
           <div className="absolute bottom-5 right-5 z-20 flex items-center gap-1 bg-[#151923]/90 backdrop-blur-2xl border border-white/10 p-1 rounded-xl shadow-xl">
             <button
-  onClick={() => setStageScale((s) => Math.max(0.05, +(s - 0.05).toFixed(2)))}
-  className="p-1.5 hover:bg-white/10 active:scale-95 rounded-lg text-slate-200 transition cursor-pointer"
-  title="Alejar"
->
-  <ZoomOut size={14} />
-</button>
+              onClick={() => setStageScale((s) => Math.max(0.05, +(s - 0.05).toFixed(2)))}
+              className="p-1.5 hover:bg-white/10 active:scale-95 rounded-lg text-slate-200 transition cursor-pointer"
+              title="Alejar"
+            >
+              <ZoomOut size={14} />
+            </button>
             <span className="text-[11px] font-mono px-2 text-indigo-300 min-w-[44px] text-center">
               {Math.round(stageScale * 100)}%
             </span>
             <button
-              onClick={() => setStageScale((s) => Math.min(3, s + 0.1))}
+              onClick={() => setStageScale((s) => Math.min(3, +(s + 0.1).toFixed(2)))}
               className="p-1.5 hover:bg-white/10 active:scale-95 rounded-lg text-slate-200 transition cursor-pointer"
               title="Acercar"
             >
@@ -1050,20 +1185,7 @@ export default function FaceEditor() {
             </button>
           </div>
 
-          {!activeSheet ? (
-            <div className="h-full w-full flex flex-col items-center justify-center text-center p-8 relative z-10">
-              <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-indigo-500/15 to-amber-500/15 border border-white/10 flex items-center justify-center mb-4 shadow-xl">
-                <Layers size={26} className="text-indigo-400" />
-              </div>
-              <h2 className="text-base font-semibold text-white tracking-tight">
-                Sin plantilla activa
-              </h2>
-              <p className="text-xs text-slate-400 max-w-xs mt-1.5 leading-relaxed">
-                Hacé clic en <span className="text-indigo-300 font-medium">1. Plantillas → Cargar</span>{' '}
-                para importar tus hojas en PNG o JPG.
-              </p>
-            </div>
-          ) : (
+          {activeSheet && (
             <Stage
               ref={stageRef}
               width={canvasSize.width}
