@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'export',
-  basePath: '/holiday-face-studio', // <-- poné acá el nombre exacto del nuevo repo
+  basePath: '/funny-face-app',
   images: {
     unoptimized: true,
   },
