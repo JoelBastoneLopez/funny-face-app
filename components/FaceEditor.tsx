@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 
 // ============================================================================
-// CONFIGURACIÓN DE ARCHIVOS PRECARGADOS (ubicados en /public/templates y /public/faces)
+// CONFIGURACIÓN DE ARCHIVOS PRECARGADOS (dentro de /public/templates y /public/faces)
 // ============================================================================
 const PRELOADED_TEMPLATES = [
   './templates/plantilla-1.png',
@@ -35,6 +35,7 @@ const PRELOADED_TEMPLATES = [
   './templates/plantilla-4.png',
   './templates/plantilla-5.png',
   './templates/plantilla-6.png',
+  './templates/plantilla-7.png',
 ];
 
 const PRELOADED_FACES = [
@@ -57,8 +58,6 @@ const PRELOADED_FACES = [
   './faces/persona-17.jpg',
 ];
 
-// true = deja las caras ya puestas en los personajes al abrir la web
-// false = deja las 17 fotos listas en la bandeja izquierda para asignarlas manualmente o con 1 clic
 const AUTO_FILL_ON_LOAD = true;
 
 interface HoleSlot {
@@ -105,8 +104,8 @@ const TUTORIAL_STEPS = [
   {
     title: '1. Planillas y rostros precargados',
     description:
-      'Ya tenés listas las 7 plantillas navideñas en la barra superior y las 17 fotos en el panel izquierdo. Podés navegar entre cada planilla para revisarlas o editarlas.',
-    tip: 'También podés sumar más plantillas o fotos nuevas en cualquier momento con los botones Cargar y Subir.',
+      'Ya tenés listas las 7 plantillas en la barra superior y las 17 fotos en el panel izquierdo. Podés navegar entre cada planilla para revisarlas o editarlas.',
+    tip: 'También podés sumar más plantillas o fotos nuevas en cualquier momento con los botones Agregar y Subir más.',
   },
   {
     title: '2. Cambiar o reasignar personas',
@@ -166,14 +165,14 @@ export default function FaceEditor() {
     loading.exporting;
 
   useEffect(() => {
-    const seen = localStorage.getItem('holiday_face_studio_preloaded_v1');
+    const seen = localStorage.getItem('funny_face_studio_preloaded_v1');
     if (!seen) {
       setShowTutorial(true);
     }
   }, []);
 
   const closeTutorial = () => {
-    localStorage.setItem('holiday_face_studio_preloaded_v1', 'true');
+    localStorage.setItem('funny_face_studio_preloaded_v1', 'true');
     setShowTutorial(false);
     setTutorialStep(0);
   };
@@ -199,14 +198,12 @@ export default function FaceEditor() {
       img.src = src;
     });
 
-  // Bootstrapping completo: 1) Modelos IA -> 2) 7 Plantillas -> 3) 17 Fotos -> 4) Auto-encuadre
   useEffect(() => {
     if (hasBootstrappedRef.current) return;
     hasBootstrappedRef.current = true;
 
     const initStudio = async () => {
       try {
-        // Paso 1: Modelos IA
         setStatus('Descargando modelos de IA facial...');
         const MODEL_URL = 'https://justadudewhohacks.github.io/face-api.js/models';
         await Promise.all([
@@ -216,7 +213,6 @@ export default function FaceEditor() {
         setAiReady(true);
         setLoading((prev) => ({ ...prev, models: false }));
 
-        // Paso 2: Precargar las 7 plantillas
         const loadedSheets: TemplateSheet[] = [];
         for (let i = 0; i < PRELOADED_TEMPLATES.length; i++) {
           setStatus(`Cargando plantilla ${i + 1} de ${PRELOADED_TEMPLATES.length}...`);
@@ -247,7 +243,6 @@ export default function FaceEditor() {
           });
         }
 
-        // Paso 3: Precargar y analizar las 17 fotos
         const loadedPhotos: UploadedPhoto[] = [];
         setLoading((prev) => ({
           ...prev,
@@ -306,7 +301,6 @@ export default function FaceEditor() {
           }
         }
 
-        // Paso 4: Autocompletar si está activado (rotando las 17 fotos si hay más huecos)
         if (AUTO_FILL_ON_LOAD && loadedSheets.length > 0 && loadedPhotos.length > 0) {
           let cursor = 0;
           const populatedSheets = loadedSheets.map((sheet) => ({
@@ -758,7 +752,7 @@ export default function FaceEditor() {
         stage.position(oldPos);
 
         const link = document.createElement('a');
-        link.download = `${activeSheet.name.toLowerCase().replace(/\s+/g, '-')}-holiday.png`;
+        link.download = `${activeSheet.name.toLowerCase().replace(/\s+/g, '-')}-lista.png`;
         link.href = dataURL;
         link.click();
 
@@ -790,7 +784,7 @@ export default function FaceEditor() {
           >
             <img
               src="./logo.png"
-              alt="Holiday Face Studio"
+              alt="Funny Face Studio"
               className="w-full h-full object-cover"
               onError={(e) => {
                 (e.currentTarget as HTMLImageElement).style.display = 'none';
@@ -800,7 +794,7 @@ export default function FaceEditor() {
 
           <div className="flex items-center gap-4">
             <h1 className="text-[24px] font-bold tracking-[-0.025em] text-white leading-none">
-              Holiday Face Studio
+              Funny Face Studio
             </h1>
 
             <div
@@ -904,7 +898,6 @@ export default function FaceEditor() {
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* SIDEBAR IZQUIERDA */}
         <aside className="w-[328px] bg-[#0E1117] border-r border-white/[0.08] flex flex-col p-3.5 gap-3.5 z-10 shrink-0">
-          {/* Bloque 1: Plantillas */}
           <div className="p-3.5 rounded-2xl bg-[#151923] border border-white/[0.07]">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -947,7 +940,6 @@ export default function FaceEditor() {
             </p>
           </div>
 
-          {/* Bloque 2: Bandeja de Fotos */}
           <div className="p-3.5 rounded-2xl bg-[#151923] border border-white/[0.07] flex-1 flex flex-col min-h-0">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
@@ -1074,7 +1066,6 @@ export default function FaceEditor() {
         >
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(99,102,241,0.07),transparent_65%)] pointer-events-none" />
 
-          {/* OVERLAY DE LOADING */}
           {(loading.preloading || loading.templates.active || loading.exporting) && (
             <div className="absolute inset-0 z-30 bg-[#080A0F]/80 backdrop-blur-md flex flex-col items-center justify-center gap-3">
               <div className="px-6 py-4 rounded-2xl bg-[#151923] border border-white/10 shadow-2xl flex items-center gap-3.5 animate-slow-glow">
@@ -1089,7 +1080,6 @@ export default function FaceEditor() {
             </div>
           )}
 
-          {/* INSPECTOR FLOTANTE */}
           {selectedSlot && selectedSlot.photoId && (
             <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-4 py-2 rounded-2xl bg-[#151923]/90 backdrop-blur-2xl border border-indigo-400/25 shadow-2xl">
               <span className="text-[11px] font-semibold text-amber-400 flex items-center gap-1">
@@ -1147,7 +1137,6 @@ export default function FaceEditor() {
             </div>
           )}
 
-          {/* CONTROLES DE ZOOM */}
           <div className="absolute bottom-5 right-5 z-20 flex items-center gap-1 bg-[#151923]/90 backdrop-blur-2xl border border-white/10 p-1 rounded-xl shadow-xl">
             <button
               onClick={() => setStageScale((s) => Math.max(0.05, +(s - 0.05).toFixed(2)))}
