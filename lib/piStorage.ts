@@ -78,14 +78,18 @@ export async function loadProjectFromPi(): Promise<LoadResult> {
   }
 }
 
-export async function saveProjectToPi(
-  state: SavedProjectState
-): Promise<{ ok: boolean; updatedAt?: string; error?: string }> {
+export function saveProjectToLocalCache(state: SavedProjectState): void {
   try {
     localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(state));
   } catch {
     // ignore storage quota errors
   }
+}
+
+export async function saveProjectToPi(
+  state: SavedProjectState
+): Promise<{ ok: boolean; updatedAt?: string; error?: string }> {
+  saveProjectToLocalCache(state);
 
   try {
     const res = await fetch(N8N_WEBHOOK_URL, {

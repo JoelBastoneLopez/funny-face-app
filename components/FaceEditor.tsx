@@ -37,10 +37,16 @@ import {
   CloudOff,
   RefreshCw,
   UserMinus,
+  Save,
+  Undo2,
+  Redo2,
+  FileText,
 } from 'lucide-react';
+import { jsPDF } from 'jspdf';
 import {
   loadProjectFromPi,
   saveProjectToPi,
+  saveProjectToLocalCache,
   SavedProjectState,
 } from '@/lib/piStorage';
 
@@ -179,6 +185,26 @@ function createEmptySheet(number: number): AssemblySheet {
   };
 }
 
+function getCharacterSlotLayout(
+  char: CharacterItem,
+  cellX: number,
+  cellY: number
+) {
+  const fitScale = Math.min(
+    (CELL_W * 0.94) / char.width,
+    (CELL_H * 0.94) / char.height,
+    1
+  );
+  const drawW = char.width * fitScale;
+  const drawH = char.height * fitScale;
+  const drawX = cellX + (CELL_W - drawW) / 2;
+  const drawY = cellY + (CELL_H - drawH) / 2;
+  const holeAbsX = drawX + char.holeX * fitScale;
+  const holeAbsY = drawY + char.holeY * fitScale;
+  const holeAbsR = char.holeR * fitScale;
+  return { fitScale, drawW, drawH, drawX, drawY, holeAbsX, holeAbsY, holeAbsR };
+}
+
 export default function FaceEditor() {
   const [aiReady, setAiReady] = useState(false);
   const [status, setStatus] = useState('Iniciando estudio...');
@@ -204,8 +230,11 @@ export default function FaceEditor() {
   const [hoverSlotIdx, setHoverSlotIdx] = useState<number | null>(null);
 
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('loading');
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
   const [syncErrorMsg, setSyncErrorMsg] = useState<string | null>(null);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
 
   const [showTutorial, setShowTutorial] = useState(false);
   const [tutorialStep, setTutorialStep] = useState(0);
@@ -221,7 +250,9 @@ export default function FaceEditor() {
   const pivotDotRef = useRef<Konva.Circle>(null);
   const hasBootstrappedRef = useRef(false);
   const isHydratedFromPiRef = useRef(false);
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const historyRef = useRef<Array<{ sheets: AssemblySheet[]; activeSheetIdx: number }>>([]);
+  const historyIdxRef = useRef(-1);
+  const isApplyingHistoryRef = useRef(false);
 
   const activeSheet = sheets[activeSheetIdx] || sheets[0] || null;
   const selectedSlot =
@@ -275,157 +306,244 @@ export default function FaceEditor() {
       img.src = src;
     });
 
-  // Extrae los 12 personajes de una plantilla 4x3 junto con su hueco facial (x, y, radio)
+  // Extrae los 12 personajes detectando las islas reales de píxeles para evitar cortes
   function extractCharactersFromTemplate(
     img: HTMLImageElement,
     templateIndex: number,
     templateName: string
   ): CharacterItem[] {
-    const cellW = Math.floor(img.width / GRID_COLS);
-    const cellH = Math.floor(img.height / GRID_ROWS);
     const items: CharacterItem[] = [];
+    const DS = 8; // Downsample 8x para detectar bounding boxes en <15ms
+    const sw = Math.max(1, Math.floor(img.width / DS));
+    const sh = Math.max(1, Math.floor(img.height / DS));
 
-    for (let row = 0; row < GRID_ROWS; row++) {
-      for (let col = 0; col < GRID_COLS; col++) {
-        const cellIndex = row * GRID_COLS + col;
-        const sx = Math.floor(col * (img.width / GRID_COLS));
-        const sy = Math.floor(row * (img.height / GRID_ROWS));
+    const dsCanvas = document.createElement('canvas');
+    dsCanvas.width = sw;
+    dsCanvas.height = sh;
+    const dsCtx = dsCanvas.getContext('2d')!;
+    dsCtx.drawImage(img, 0, 0, sw, sh);
+    const dsData = dsCtx.getImageData(0, 0, sw, sh).data;
 
-        const cellCanvas = document.createElement('canvas');
-        cellCanvas.width = cellW;
-        cellCanvas.height = cellH;
-        const ctx = cellCanvas.getContext('2d')!;
-        ctx.drawImage(img, sx, sy, cellW, cellH, 0, 0, cellW, cellH);
+    const isNonWhite = (idx: number) => {
+      const p = idx * 4;
+      if (dsData[p + 3] < 30) return false;
+      return dsData[p] < 240 || dsData[p + 1] < 240 || dsData[p + 2] < 240;
+    };
 
-        const imgData = ctx.getImageData(0, 0, cellW, cellH);
-        const data = imgData.data;
+    const dsVisited = new Uint8Array(sw * sh);
+    const cellBoxes: Array<{
+      minX: number;
+      minY: number;
+      maxX: number;
+      maxY: number;
+    } | null> = Array(TOTAL_SLOTS).fill(null);
 
-        // Verificar si la celda tiene contenido no-blanco
-        let nonWhiteCount = 0;
-        let hasAlphaHoles = false;
-        for (let y = 0; y < cellH; y += 8) {
-          for (let x = 0; x < cellW; x += 8) {
-            const p = (y * cellW + x) * 4;
-            if (data[p + 3] < 50) {
-              hasAlphaHoles = true;
-            } else if (data[p] < 238 || data[p + 1] < 238 || data[p + 2] < 238) {
-              nonWhiteCount++;
+    const dsCellW = sw / GRID_COLS;
+    const dsCellH = sh / GRID_ROWS;
+
+    for (let y = 0; y < sh; y++) {
+      for (let x = 0; x < sw; x++) {
+        const startIdx = y * sw + x;
+        if (!dsVisited[startIdx] && isNonWhite(startIdx)) {
+          let minX = x,
+            maxX = x,
+            minY = y,
+            maxY = y,
+            sumX = 0,
+            sumY = 0,
+            count = 0;
+          const queue = [startIdx];
+          dsVisited[startIdx] = 1;
+
+          while (queue.length > 0) {
+            const cur = queue.pop()!;
+            const cx = cur % sw;
+            const cy = Math.floor(cur / sw);
+            count++;
+            sumX += cx;
+            sumY += cy;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+
+            if (cx + 1 < sw && !dsVisited[cur + 1] && isNonWhite(cur + 1)) {
+              dsVisited[cur + 1] = 1;
+              queue.push(cur + 1);
+            }
+            if (cx - 1 >= 0 && !dsVisited[cur - 1] && isNonWhite(cur - 1)) {
+              dsVisited[cur - 1] = 1;
+              queue.push(cur - 1);
+            }
+            if (cy + 1 < sh && !dsVisited[cur + sw] && isNonWhite(cur + sw)) {
+              dsVisited[cur + sw] = 1;
+              queue.push(cur + sw);
+            }
+            if (cy - 1 >= 0 && !dsVisited[cur - sw] && isNonWhite(cur - sw)) {
+              dsVisited[cur - sw] = 1;
+              queue.push(cur - sw);
             }
           }
-        }
-        if (nonWhiteCount < 40) continue;
 
-        const isHole = (idx: number) => {
-          const p = idx * 4;
-          if (hasAlphaHoles) return data[p + 3] < 50;
-          return data[p] < 25 && data[p + 1] < 25 && data[p + 2] < 25;
-        };
+          if (count < 12) continue;
 
-        if (!hasAlphaHoles) {
-          for (let i = 0; i < cellW * cellH; i++) {
-            if (isHole(i)) data[i * 4 + 3] = 0;
+          const centerX = sumX / count;
+          const centerY = sumY / count;
+          const col = Math.min(GRID_COLS - 1, Math.max(0, Math.floor(centerX / dsCellW)));
+          const row = Math.min(GRID_ROWS - 1, Math.max(0, Math.floor(centerY / dsCellH)));
+          const cellIndex = row * GRID_COLS + col;
+
+          const existing = cellBoxes[cellIndex];
+          if (!existing) {
+            cellBoxes[cellIndex] = { minX, minY, maxX, maxY };
+          } else {
+            existing.minX = Math.min(existing.minX, minX);
+            existing.minY = Math.min(existing.minY, minY);
+            existing.maxX = Math.max(existing.maxX, maxX);
+            existing.maxY = Math.max(existing.maxY, maxY);
           }
-          ctx.putImageData(imgData, 0, 0);
         }
+      }
+    }
 
-        const visited = new Uint8Array(cellW * cellH);
-        let bestHole: { x: number; y: number; r: number; area: number } | null = null;
+    const PAD = 18;
+    for (let cellIndex = 0; cellIndex < TOTAL_SLOTS; cellIndex++) {
+      const box = cellBoxes[cellIndex];
+      if (!box) continue;
 
-        for (let y = 0; y < cellH; y += 4) {
-          for (let x = 0; x < cellW; x += 4) {
-            const idx = y * cellW + x;
-            if (!visited[idx] && isHole(idx)) {
-              let minX = x,
-                maxX = x,
-                minY = y,
-                maxY = y,
-                count = 0;
-              const queue = [[x, y]];
-              visited[idx] = 1;
+      const sx = Math.max(0, box.minX * DS - PAD);
+      const sy = Math.max(0, box.minY * DS - PAD);
+      const ex = Math.min(img.width, (box.maxX + 1) * DS + PAD);
+      const ey = Math.min(img.height, (box.maxY + 1) * DS + PAD);
+      const cw = Math.max(10, ex - sx);
+      const ch = Math.max(10, ey - sy);
 
-              while (queue.length > 0) {
-                const [cx, cy] = queue.pop()!;
-                count++;
-                if (cx < minX) minX = cx;
-                if (cx > maxX) maxX = cx;
-                if (cy < minY) minY = cy;
-                if (cy > maxY) maxY = cy;
+      const cellCanvas = document.createElement('canvas');
+      cellCanvas.width = cw;
+      cellCanvas.height = ch;
+      const ctx = cellCanvas.getContext('2d')!;
+      ctx.drawImage(img, sx, sy, cw, ch, 0, 0, cw, ch);
 
-                const neighbors = [
-                  [cx + 2, cy],
-                  [cx - 2, cy],
-                  [cx, cy + 2],
-                  [cx, cy - 2],
-                ];
-                for (const [nx, ny] of neighbors) {
-                  if (nx >= 0 && nx < cellW && ny >= 0 && ny < cellH) {
-                    const nIdx = ny * cellW + nx;
-                    if (!visited[nIdx] && isHole(nIdx)) {
-                      visited[nIdx] = 1;
-                      queue.push([nx, ny]);
-                    }
+      const imgData = ctx.getImageData(0, 0, cw, ch);
+      const data = imgData.data;
+
+      let hasAlphaHoles = false;
+      for (let i = 3; i < data.length; i += 40) {
+        if (data[i] < 50) {
+          hasAlphaHoles = true;
+          break;
+        }
+      }
+
+      const isHole = (idx: number) => {
+        const p = idx * 4;
+        if (hasAlphaHoles) return data[p + 3] < 50;
+        return data[p] < 25 && data[p + 1] < 25 && data[p + 2] < 25;
+      };
+
+      if (!hasAlphaHoles) {
+        for (let i = 0; i < cw * ch; i++) {
+          if (isHole(i)) data[i * 4 + 3] = 0;
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+
+      const visited = new Uint8Array(cw * ch);
+      let bestHole: { x: number; y: number; r: number; area: number } | null = null;
+
+      for (let y = 0; y < ch; y += 4) {
+        for (let x = 0; x < cw; x += 4) {
+          const idx = y * cw + x;
+          if (!visited[idx] && isHole(idx)) {
+            let minX = x,
+              maxX = x,
+              minY = y,
+              maxY = y,
+              count = 0;
+            const queue = [[x, y]];
+            visited[idx] = 1;
+
+            while (queue.length > 0) {
+              const [cx, cy] = queue.pop()!;
+              count++;
+              if (cx < minX) minX = cx;
+              if (cx > maxX) maxX = cx;
+              if (cy < minY) minY = cy;
+              if (cy > maxY) maxY = cy;
+
+              const neighbors = [
+                [cx + 2, cy],
+                [cx - 2, cy],
+                [cx, cy + 2],
+                [cx, cy - 2],
+              ];
+              for (const [nx, ny] of neighbors) {
+                if (nx >= 0 && nx < cw && ny >= 0 && ny < ch) {
+                  const nIdx = ny * cw + nx;
+                  if (!visited[nIdx] && isHole(nIdx)) {
+                    visited[nIdx] = 1;
+                    queue.push([nx, ny]);
                   }
                 }
               }
+            }
 
-              const bw = maxX - minX;
-              const bh = maxY - minY;
-              if (
-                bw > cellW * 0.1 &&
-                bh > cellW * 0.1 &&
-                Math.abs(bw - bh) < bw * 0.45
-              ) {
-                if (!bestHole || count > bestHole.area) {
-                  bestHole = {
-                    x: (minX + maxX) / 2,
-                    y: (minY + maxY) / 2,
-                    r: (Math.max(bw, bh) / 2) * 1.15,
-                    area: count,
-                  };
-                }
+            const bw = maxX - minX;
+            const bh = maxY - minY;
+            if (
+              bw > cw * 0.1 &&
+              bh > cw * 0.1 &&
+              Math.abs(bw - bh) < bw * 0.45
+            ) {
+              if (!bestHole || count > bestHole.area) {
+                bestHole = {
+                  x: (minX + maxX) / 2,
+                  y: (minY + maxY) / 2,
+                  r: (Math.max(bw, bh) / 2) * 1.15,
+                  area: count,
+                };
               }
             }
           }
         }
-
-        // Fallback si la celda no tenía un hueco negro puro
-        const holeX = bestHole ? bestHole.x : cellW * 0.5;
-        const holeY = bestHole ? bestHole.y : cellH * 0.3;
-        const holeR = bestHole ? bestHole.r : cellW * 0.15;
-
-        // Thumbnail liviano para la galería lateral
-        const thumbCanvas = document.createElement('canvas');
-        const thumbW = 160;
-        const thumbH = Math.round((cellH / cellW) * thumbW);
-        thumbCanvas.width = thumbW;
-        thumbCanvas.height = thumbH;
-        const tCtx = thumbCanvas.getContext('2d')!;
-        tCtx.fillStyle = '#ffffff';
-        tCtx.fillRect(0, 0, thumbW, thumbH);
-        tCtx.drawImage(cellCanvas, 0, 0, thumbW, thumbH);
-
-        items.push({
-          id: `tpl-${templateIndex}-cell-${cellIndex}`,
-          templateIndex,
-          templateName,
-          cellIndex,
-          width: cellW,
-          height: cellH,
-          canvas: cellCanvas,
-          thumbUrl: thumbCanvas.toDataURL('image/jpeg', 0.82),
-          holeX,
-          holeY,
-          holeR,
-        });
       }
+
+      const holeX = bestHole ? bestHole.x : cw * 0.5;
+      const holeY = bestHole ? bestHole.y : ch * 0.28;
+      const holeR = bestHole ? bestHole.r : cw * 0.16;
+
+      const thumbCanvas = document.createElement('canvas');
+      const thumbW = 160;
+      const thumbH = Math.round((ch / cw) * thumbW);
+      thumbCanvas.width = thumbW;
+      thumbCanvas.height = thumbH;
+      const tCtx = thumbCanvas.getContext('2d')!;
+      tCtx.fillStyle = '#ffffff';
+      tCtx.fillRect(0, 0, thumbW, thumbH);
+      tCtx.drawImage(cellCanvas, 0, 0, thumbW, thumbH);
+
+      items.push({
+        id: `tpl-${templateIndex}-cell-${cellIndex}`,
+        templateIndex,
+        templateName,
+        cellIndex,
+        width: cw,
+        height: ch,
+        canvas: cellCanvas,
+        thumbUrl: thumbCanvas.toDataURL('image/jpeg', 0.82),
+        holeX,
+        holeY,
+        holeR,
+      });
     }
 
     return items;
   }
 
   const fitPhotoToSlot = (char: CharacterItem, photo: UploadedPhoto): Partial<GridSlot> => {
+    const { holeAbsR } = getCharacterSlotLayout(char, 0, 0);
     if (photo.faceBox) {
-      const targetDiameter = char.holeR * 1.85;
+      const targetDiameter = holeAbsR * 1.85;
       const faceSize = Math.max(photo.faceBox.width, photo.faceBox.height);
       const scale = targetDiameter / faceSize;
       return {
@@ -438,7 +556,7 @@ export default function FaceEditor() {
         rotation: photo.faceBox.angle,
       };
     } else {
-      const scale = (char.holeR * 2.2) / Math.min(photo.img.width, photo.img.height);
+      const scale = (holeAbsR * 2.2) / Math.min(photo.img.width, photo.img.height);
       return {
         photoId: photo.id,
         faceCenterX: photo.img.width / 2,
@@ -522,45 +640,97 @@ export default function FaceEditor() {
     []
   );
 
-  // Guardado automático con debounce hacia n8n en Raspberry Pi 3
+  const cloneSheetsSnapshot = useCallback(
+    (list: AssemblySheet[]): AssemblySheet[] =>
+      list.map((s) => ({
+        ...s,
+        slots: s.slots.map((sl) => ({ ...sl })),
+      })),
+    []
+  );
+
+  // Historial Deshacer/Rehacer + respaldo local inmediato al editar
   useEffect(() => {
     if (!isHydratedFromPiRef.current) return;
 
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    setSyncStatus('saving');
-
-    saveTimerRef.current = setTimeout(async () => {
-      const payload = serializeState(sheets, activeSheetIdx);
-      const res = await saveProjectToPi(payload);
-      if (res.ok) {
-        setSyncStatus('saved');
-        setLastSavedAt(res.updatedAt || new Date().toISOString());
-        setSyncErrorMsg(null);
-      } else {
-        setSyncStatus('error');
-        setSyncErrorMsg(res.error || 'Sin respuesta de Pi3');
+    if (isApplyingHistoryRef.current) {
+      isApplyingHistoryRef.current = false;
+    } else {
+      const snapshot = {
+        sheets: cloneSheetsSnapshot(sheets),
+        activeSheetIdx,
+      };
+      if (historyIdxRef.current === -1) {
+        historyRef.current = [snapshot];
+        historyIdxRef.current = 0;
+        setCanUndo(false);
+        setCanRedo(false);
+        return;
       }
-    }, 1100);
+      const nextHistory = historyRef.current.slice(0, historyIdxRef.current + 1);
+      nextHistory.push(snapshot);
+      if (nextHistory.length > 50) nextHistory.shift();
+      historyRef.current = nextHistory;
+      historyIdxRef.current = nextHistory.length - 1;
+      setCanUndo(historyIdxRef.current > 0);
+      setCanRedo(false);
+    }
 
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    setHasUnsavedChanges(true);
+    saveProjectToLocalCache(serializeState(sheets, activeSheetIdx));
+  }, [sheets, activeSheetIdx, serializeState, cloneSheetsSnapshot]);
+
+  const handleUndo = useCallback(() => {
+    if (historyIdxRef.current <= 0) return;
+    historyIdxRef.current -= 1;
+    const snap = historyRef.current[historyIdxRef.current];
+    isApplyingHistoryRef.current = true;
+    setSheets(cloneSheetsSnapshot(snap.sheets));
+    setActiveSheetIdx(snap.activeSheetIdx);
+    setSelectedSlotIdx(null);
+    setCanUndo(historyIdxRef.current > 0);
+    setCanRedo(historyIdxRef.current < historyRef.current.length - 1);
+    setStatus('Deshacer aplicado');
+  }, [cloneSheetsSnapshot]);
+
+  const handleRedo = useCallback(() => {
+    if (historyIdxRef.current >= historyRef.current.length - 1) return;
+    historyIdxRef.current += 1;
+    const snap = historyRef.current[historyIdxRef.current];
+    isApplyingHistoryRef.current = true;
+    setSheets(cloneSheetsSnapshot(snap.sheets));
+    setActiveSheetIdx(snap.activeSheetIdx);
+    setSelectedSlotIdx(null);
+    setCanUndo(historyIdxRef.current > 0);
+    setCanRedo(historyIdxRef.current < historyRef.current.length - 1);
+    setStatus('Rehacer aplicado');
+  }, [cloneSheetsSnapshot]);
+
+  // Advertir al cerrar o recargar si hay cambios sin guardar en la Pi3
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!hasUnsavedChanges) return;
+      e.preventDefault();
+      e.returnValue = '';
     };
-  }, [sheets, activeSheetIdx, serializeState]);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
 
   const handleManualSync = async () => {
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     setSyncStatus('saving');
     const payload = serializeState(sheets, activeSheetIdx);
     const res = await saveProjectToPi(payload);
     if (res.ok) {
       setSyncStatus('saved');
+      setHasUnsavedChanges(false);
       setLastSavedAt(res.updatedAt || new Date().toISOString());
       setSyncErrorMsg(null);
-      setStatus('Progreso guardado en Raspberry Pi');
+      setStatus('Cambios guardados en Raspberry Pi');
     } else {
       setSyncStatus('error');
       setSyncErrorMsg(res.error || 'Error de conexión');
-      setStatus('No se pudo conectar con la Pi3 (guardado local)');
+      setStatus('No se pudo conectar con la Pi3 (respaldo local activo)');
     }
   };
 
@@ -723,6 +893,20 @@ export default function FaceEditor() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.altKey || e.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+        return;
+      }
       if (e.key === 'Escape') {
         setSelectedSlotIdx(null);
         setShowTutorial(false);
@@ -739,7 +923,7 @@ export default function FaceEditor() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedSlotIdx, activeSheetIdx, showTutorial, showNotesModal]);
+  }, [selectedSlotIdx, activeSheetIdx, showTutorial, showNotesModal, handleUndo, handleRedo]);
 
   const readFileAsDataURL = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
@@ -1038,6 +1222,83 @@ export default function FaceEditor() {
     });
   };
 
+  const renderSheetToDataURL = (sheet: AssemblySheet, scale = 0.5): string => {
+    const outW = Math.round(SHEET_WIDTH * scale);
+    const outH = Math.round(SHEET_HEIGHT * scale);
+    const canvas = document.createElement('canvas');
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext('2d')!;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, outW, outH);
+    ctx.save();
+    ctx.scale(scale, scale);
+
+    for (const slot of sheet.slots) {
+      const char = slot.characterId
+        ? characters.find((c) => c.id === slot.characterId)
+        : null;
+      if (!char) continue;
+
+      const col = slot.slotIndex % GRID_COLS;
+      const row = Math.floor(slot.slotIndex / GRID_COLS);
+      const cellX = col * CELL_W;
+      const cellY = row * CELL_H;
+      const { drawW, drawH, drawX, drawY, holeAbsX, holeAbsY, holeAbsR } =
+        getCharacterSlotLayout(char, cellX, cellY);
+
+      const photoObj = slot.photoId
+        ? photos.find((p) => p.id === slot.photoId)
+        : null;
+
+      if (photoObj) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(holeAbsX, holeAbsY, holeAbsR, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.translate(holeAbsX + slot.panX, holeAbsY + slot.panY);
+        ctx.rotate((slot.rotation * Math.PI) / 180);
+        ctx.scale(slot.scale, slot.scale);
+        ctx.drawImage(photoObj.img, -slot.faceCenterX, -slot.faceCenterY);
+        ctx.restore();
+      }
+
+      ctx.drawImage(char.canvas, drawX, drawY, drawW, drawH);
+    }
+
+    ctx.restore();
+    return canvas.toDataURL('image/jpeg', 0.92);
+  };
+
+  const handleExportPDF = () => {
+    if (!sheets.length || loading.exporting) return;
+    setSelectedSlotIdx(null);
+    setLoading((prev) => ({ ...prev, exporting: true }));
+    setStatus(`Generando PDF con ${sheets.length} hoja${sheets.length > 1 ? 's' : ''}...`);
+
+    setTimeout(() => {
+      try {
+        const pdf = new jsPDF({
+          orientation: 'portrait',
+          unit: 'mm',
+          format: 'a4',
+        });
+
+        sheets.forEach((sheet, idx) => {
+          if (idx > 0) pdf.addPage('a4', 'portrait');
+          const imgData = renderSheetToDataURL(sheet, 0.5);
+          pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+        });
+
+        pdf.save('funny-face-studio-hojas.pdf');
+        setStatus(`PDF descargado (${sheets.length} hoja${sheets.length > 1 ? 's' : ''})`);
+      } finally {
+        setLoading((prev) => ({ ...prev, exporting: false }));
+      }
+    }, 120);
+  };
+
   const handleExportSheet = () => {
     if (!stageRef.current || !activeSheet || loading.exporting) return;
     setSelectedSlotIdx(null);
@@ -1200,43 +1461,75 @@ export default function FaceEditor() {
           </button>
         </div>
 
-        {/* Acciones Derecha + Sync Pi3 */}
+        {/* Acciones Derecha + Guardar en Pi3 */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={handleManualSync}
-            title={syncErrorMsg || 'Guardar ahora en Raspberry Pi (n8n)'}
-            className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer ${
+            disabled={syncStatus === 'saving' || syncStatus === 'loading'}
+            title={
+              syncErrorMsg ||
+              (hasUnsavedChanges
+                ? 'Tenés cambios sin guardar en la Raspberry Pi'
+                : 'Guardar estado actual en la Raspberry Pi')
+            }
+            className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
               syncStatus === 'saving' || syncStatus === 'loading'
-                ? 'bg-amber-500/10 border-amber-400/30 text-amber-200'
+                ? 'bg-amber-500/15 border-amber-400/30 text-amber-200 cursor-wait'
+                : hasUnsavedChanges
+                ? 'bg-amber-500 hover:bg-amber-400 border-amber-300 text-slate-950 shadow-md shadow-amber-500/20'
                 : syncStatus === 'saved'
                 ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-300 hover:bg-emerald-500/20'
                 : syncStatus === 'error' || syncStatus === 'local'
                 ? 'bg-rose-500/10 border-rose-400/30 text-rose-300 hover:bg-rose-500/20'
-                : 'bg-white/[0.05] border-white/[0.08] text-slate-300 hover:bg-white/[0.1]'
+                : 'bg-white/[0.06] border-white/[0.1] text-slate-200 hover:bg-white/[0.12]'
             }`}
           >
             {syncStatus === 'saving' || syncStatus === 'loading' ? (
               <>
-                <RefreshCw size={12} className="animate-spin" />
-                <span>Pi3...</span>
+                <RefreshCw size={13} className="animate-spin" />
+                <span>Guardando...</span>
+              </>
+            ) : hasUnsavedChanges ? (
+              <>
+                <Save size={13} />
+                <span>Guardar Pi3</span>
               </>
             ) : syncStatus === 'saved' ? (
               <>
-                <Cloud size={12} />
-                <span>Pi3 {formattedSavedTime || 'OK'}</span>
+                <Cloud size={13} />
+                <span>Guardado {formattedSavedTime || 'Pi3'}</span>
               </>
             ) : syncStatus === 'error' || syncStatus === 'local' ? (
               <>
-                <CloudOff size={12} />
+                <CloudOff size={13} />
                 <span>Reintentar Pi3</span>
               </>
             ) : (
               <>
-                <Cloud size={12} />
+                <Save size={13} />
                 <span>Guardar Pi3</span>
               </>
             )}
           </button>
+
+          <div className="flex items-center bg-[#090B10]/80 p-1 rounded-xl border border-white/[0.08]">
+            <button
+              onClick={handleUndo}
+              disabled={!canUndo}
+              title="Deshacer (Ctrl+Z)"
+              className="p-1.5 rounded-lg text-slate-200 hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+            >
+              <Undo2 size={14} />
+            </button>
+            <button
+              onClick={handleRedo}
+              disabled={!canRedo}
+              title="Rehacer (Ctrl+Alt+Z)"
+              className="p-1.5 rounded-lg text-slate-200 hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+            >
+              <Redo2 size={14} />
+            </button>
+          </div>
 
           <button
             onClick={() => setShowNotesModal(true)}
@@ -1260,19 +1553,29 @@ export default function FaceEditor() {
           <button
             onClick={handleExportSheet}
             disabled={!activeSheet || loading.exporting}
-            className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.97] disabled:bg-white/[0.05] disabled:text-slate-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-indigo-950/50 transition cursor-pointer min-w-[118px] justify-center"
+            title="Descargar la hoja activa en PNG 1:1"
+            className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.97] disabled:bg-white/[0.05] disabled:text-slate-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-indigo-950/50 transition cursor-pointer justify-center"
           >
             {loading.exporting ? (
-              <>
-                <Loader2 size={13} className="animate-spin" />
-                Generando...
-              </>
+              <Loader2 size={13} className="animate-spin" />
             ) : (
-              <>
-                <Download size={13} strokeWidth={2.2} />
-                Exportar PNG
-              </>
+              <Download size={13} strokeWidth={2.2} />
             )}
+            <span>PNG</span>
+          </button>
+
+          <button
+            onClick={handleExportPDF}
+            disabled={!sheets.length || loading.exporting}
+            title="Descargar todas las hojas en un solo PDF"
+            className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.97] disabled:bg-white/[0.05] disabled:text-slate-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-rose-950/40 transition cursor-pointer justify-center"
+          >
+            {loading.exporting ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <FileText size={13} strokeWidth={2.2} />
+            )}
+            <span>PDF ({sheets.length})</span>
           </button>
         </div>
       </header>
@@ -1353,38 +1656,40 @@ export default function FaceEditor() {
               Arrastrá un personaje a cualquier casillero de la grilla 4×3.
             </p>
 
-            <div className="grid grid-cols-3 gap-2 overflow-y-auto pr-1 flex-1 content-start">
-              {filteredCharacters.map((char) => (
-                <div
-                  key={char.id}
-                  draggable
-                  onDragStart={() => {
-                    setDraggedCharId(char.id);
-                    setDraggedPhotoId(null);
-                  }}
-                  onDragEnd={() => {
-                    setDraggedCharId(null);
-                    setHoverSlotIdx(null);
-                  }}
-                  onDoubleClick={() => {
-                    if (!activeSheet) return;
-                    const emptySlot = activeSheet.slots.find((s) => !s.characterId);
-                    const targetIdx = emptySlot ? emptySlot.slotIndex : 0;
-                    assignCharacterToSlot(targetIdx, char.id);
-                  }}
-                  title={`${char.templateName} · Casillero ${char.cellIndex + 1} (doble clic para agregar)`}
-                  className="relative aspect-[3/4] rounded-xl overflow-hidden border border-white/10 hover:border-indigo-400 cursor-grab active:cursor-grabbing active:scale-95 transition-transform bg-white"
-                >
-                  <img
-                    src={char.thumbUrl}
-                    alt={`${char.templateName} ${char.cellIndex + 1}`}
-                    className="w-full h-full object-contain"
-                  />
-                  <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-black/65 text-[9px] font-mono text-white">
-                    P{char.templateIndex + 1}
-                  </span>
-                </div>
-              ))}
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+              <div className="grid grid-cols-3 gap-2">
+                {filteredCharacters.map((char) => (
+                  <div
+                    key={char.id}
+                    draggable
+                    onDragStart={() => {
+                      setDraggedCharId(char.id);
+                      setDraggedPhotoId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedCharId(null);
+                      setHoverSlotIdx(null);
+                    }}
+                    onDoubleClick={() => {
+                      if (!activeSheet) return;
+                      const emptySlot = activeSheet.slots.find((s) => !s.characterId);
+                      const targetIdx = emptySlot ? emptySlot.slotIndex : 0;
+                      assignCharacterToSlot(targetIdx, char.id);
+                    }}
+                    title={`${char.templateName} · Casillero ${char.cellIndex + 1} (doble clic para agregar)`}
+                    className="relative aspect-[3/4] rounded-xl overflow-hidden border border-white/10 hover:border-indigo-400 cursor-grab active:cursor-grabbing active:scale-95 transition-transform bg-white"
+                  >
+                    <img
+                      src={char.thumbUrl}
+                      alt={`${char.templateName} ${char.cellIndex + 1}`}
+                      className="w-full h-full object-contain"
+                    />
+                    <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-black/65 text-[9px] font-mono text-white">
+                      P{char.templateIndex + 1}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </aside>
@@ -1681,8 +1986,8 @@ export default function FaceEditor() {
                     : null;
                   const isSelected = slot.slotIndex === selectedSlotIdx;
 
-                  const holeAbsX = cellX + char.holeX;
-                  const holeAbsY = cellY + char.holeY;
+                  const { drawW, drawH, drawX, drawY, holeAbsX, holeAbsY, holeAbsR } =
+                    getCharacterSlotLayout(char, cellX, cellY);
                   const anchorX = holeAbsX + slot.panX;
                   const anchorY = holeAbsY + slot.panY;
 
@@ -1691,7 +1996,7 @@ export default function FaceEditor() {
                       {/* Capa de rostro recortada al círculo del hueco */}
                       <Group
                         clipFunc={(ctx) => {
-                          ctx.arc(holeAbsX, holeAbsY, char.holeR, 0, Math.PI * 2, false);
+                          ctx.arc(holeAbsX, holeAbsY, holeAbsR, 0, Math.PI * 2, false);
                         }}
                       >
                         {photoObj && (
@@ -1750,10 +2055,10 @@ export default function FaceEditor() {
                       {/* Personaje recortado encima */}
                       <KonvaImage
                         image={char.canvas}
-                        x={cellX}
-                        y={cellY}
-                        width={CELL_W}
-                        height={CELL_H}
+                        x={drawX}
+                        y={drawY}
+                        width={drawW}
+                        height={drawH}
                         listening={!photoObj}
                         onClick={() => setSelectedSlotIdx(slot.slotIndex)}
                         onTap={() => setSelectedSlotIdx(slot.slotIndex)}
@@ -1766,38 +2071,36 @@ export default function FaceEditor() {
                 {!loading.exporting &&
                   selectedSlot &&
                   selectedCharacter &&
-                  selectedSlot.photoId && (
-                    <Group listening={false}>
-                      <Circle
-                        x={(selectedSlot.slotIndex % GRID_COLS) * CELL_W + selectedCharacter.holeX}
-                        y={
-                          Math.floor(selectedSlot.slotIndex / GRID_COLS) * CELL_H +
-                          selectedCharacter.holeY
-                        }
-                        radius={selectedCharacter.holeR}
-                        stroke="#6366F1"
-                        strokeWidth={6}
-                        dash={[18, 14]}
-                      />
-                      <Circle
-                        ref={pivotDotRef}
-                        x={
-                          (selectedSlot.slotIndex % GRID_COLS) * CELL_W +
-                          selectedCharacter.holeX +
-                          selectedSlot.panX
-                        }
-                        y={
-                          Math.floor(selectedSlot.slotIndex / GRID_COLS) * CELL_H +
-                          selectedCharacter.holeY +
-                          selectedSlot.panY
-                        }
-                        radius={14}
-                        fill="#F59E0B"
-                        stroke="#090B10"
-                        strokeWidth={4}
-                      />
-                    </Group>
-                  )}
+                  selectedSlot.photoId && (() => {
+                    const selCol = selectedSlot.slotIndex % GRID_COLS;
+                    const selRow = Math.floor(selectedSlot.slotIndex / GRID_COLS);
+                    const { holeAbsX, holeAbsY, holeAbsR } = getCharacterSlotLayout(
+                      selectedCharacter,
+                      selCol * CELL_W,
+                      selRow * CELL_H
+                    );
+                    return (
+                      <Group listening={false}>
+                        <Circle
+                          x={holeAbsX}
+                          y={holeAbsY}
+                          radius={holeAbsR}
+                          stroke="#6366F1"
+                          strokeWidth={6}
+                          dash={[18, 14]}
+                        />
+                        <Circle
+                          ref={pivotDotRef}
+                          x={holeAbsX + selectedSlot.panX}
+                          y={holeAbsY + selectedSlot.panY}
+                          radius={14}
+                          fill="#F59E0B"
+                          stroke="#090B10"
+                          strokeWidth={4}
+                        />
+                      </Group>
+                    );
+                  })()}
 
                 <Transformer
                   ref={transformerRef}
@@ -1902,31 +2205,33 @@ export default function FaceEditor() {
               Arrastrá una cara sobre un personaje colocado.
             </p>
 
-            <div className="grid grid-cols-3 gap-2 overflow-y-auto pr-1 flex-1 content-start">
-              {photos.map((photo) => (
-                <div
-                  key={photo.id}
-                  draggable
-                  onDragStart={() => {
-                    setDraggedPhotoId(photo.id);
-                    setDraggedCharId(null);
-                  }}
-                  onDragEnd={() => {
-                    setDraggedPhotoId(null);
-                    setHoverSlotIdx(null);
-                  }}
-                  title={photo.name}
-                  className="relative aspect-square rounded-xl overflow-hidden border border-white/10 hover:border-amber-400 cursor-grab active:cursor-grabbing active:scale-95 transition-transform bg-black/40"
-                >
-                  <img src={photo.url} alt="" className="w-full h-full object-cover" />
-                  {photo.faceBox && (
-                    <span
-                      title="Rostro detectado por IA"
-                      className="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0E1117]"
-                    />
-                  )}
-                </div>
-              ))}
+            <div className="flex-1 min-h-0 overflow-y-auto pr-1">
+              <div className="grid grid-cols-3 gap-2">
+                {photos.map((photo) => (
+                  <div
+                    key={photo.id}
+                    draggable
+                    onDragStart={() => {
+                      setDraggedPhotoId(photo.id);
+                      setDraggedCharId(null);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedPhotoId(null);
+                      setHoverSlotIdx(null);
+                    }}
+                    title={photo.name}
+                    className="relative aspect-square rounded-xl overflow-hidden border border-white/10 hover:border-amber-400 cursor-grab active:cursor-grabbing active:scale-95 transition-transform bg-black/40"
+                  >
+                    <img src={photo.url} alt="" className="w-full h-full object-cover" />
+                    {photo.faceBox && (
+                      <span
+                        title="Rostro detectado por IA"
+                        className="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0E1117]"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </aside>
