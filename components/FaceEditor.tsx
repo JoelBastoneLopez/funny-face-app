@@ -156,10 +156,10 @@ const TUTORIAL_STEPS = [
     tip: 'Con "Auto-completar hoja" podés llenar y encuadrar toda la hoja activa en un solo clic.',
   },
   {
-    title: '3. Guardado compartido en Raspberry Pi',
+    title: '3. Guardado compartido en la nube',
     description:
-      'Cada cambio en tus hojas, personajes y ajustes de pivote se guarda automáticamente en tu Raspberry Pi (n8n) para continuar desde cualquier PC.',
-    tip: 'Usá "+ Nueva Hoja" arriba para armar tantas planillas 4×3 como necesites y exportá cada una en PNG 1:1.',
+      'Cada cambio en tus hojas, personajes y ajustes de pivote se guarda en la nube para continuar desde cualquier PC.',
+    tip: 'Usá "+ Nueva Hoja" arriba para armar tantas planillas 4×3 como necesites y exportá cada una en PNG 1:1 o todas en PDF.',
   },
 ];
 
@@ -286,10 +286,10 @@ export default function FaceEditor() {
 
   useEffect(() => {
     const updateSize = () => {
-      // Left sidebar 300px + Right sidebar 268px = 568px
+      // Left sidebar 320px + Right sidebar 288px = 608px
       setCanvasSize({
-        width: Math.max(300, window.innerWidth - 568),
-        height: Math.max(300, window.innerHeight - 84),
+        width: Math.max(300, window.innerWidth - 608),
+        height: Math.max(300, window.innerHeight - 88),
       });
     };
     updateSize();
@@ -726,11 +726,11 @@ export default function FaceEditor() {
       setHasUnsavedChanges(false);
       setLastSavedAt(res.updatedAt || new Date().toISOString());
       setSyncErrorMsg(null);
-      setStatus('Cambios guardados en Raspberry Pi');
+      setStatus('Cambios guardados');
     } else {
       setSyncStatus('error');
       setSyncErrorMsg(res.error || 'Error de conexión');
-      setStatus('No se pudo conectar con la Pi3 (respaldo local activo)');
+      setStatus('Sin conexión (respaldo local activo)');
     }
   };
 
@@ -770,8 +770,8 @@ export default function FaceEditor() {
         }
 
         // Centrar hoja 4x3 en el workspace
-        const availW = Math.max(300, window.innerWidth - 568);
-        const availH = Math.max(300, window.innerHeight - 140);
+        const availW = Math.max(300, window.innerWidth - 608);
+        const availH = Math.max(300, window.innerHeight - 148);
         const fitScale = Math.min(availH / SHEET_HEIGHT, (availW - 60) / SHEET_WIDTH, 0.25);
         setStageScale(fitScale);
         setStagePos({
@@ -838,8 +838,8 @@ export default function FaceEditor() {
           }
         }
 
-        // 3. Cargar estado guardado desde Raspberry Pi (n8n)
-        setStatus('Sincronizando con Raspberry Pi...');
+        // 3. Cargar estado guardado desde la nube
+        setStatus('Sincronizando...');
         const piRes = await loadProjectFromPi();
         if (piRes.data) {
           const { sheets: restoredSheets, activeIdx } = hydrateState(
@@ -1357,15 +1357,15 @@ export default function FaceEditor() {
   return (
     <div className="flex flex-col h-screen w-screen bg-[#090B10] text-[#F4F5F7] overflow-hidden select-none font-sans antialiased">
       {/* BARRA SUPERIOR */}
-      <header className="h-[84px] px-5 bg-[#10131B]/85 backdrop-blur-2xl border-b border-white/[0.08] flex items-center justify-between gap-3 z-20 shrink-0 relative">
-        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-indigo-400/30 to-transparent pointer-events-none" />
+      <header className="h-[88px] px-5 bg-[#0F131D]/75 backdrop-blur-2xl border-b border-white/[0.12] shadow-[0_8px_32px_rgba(0,0,0,0.45)] flex items-center justify-between gap-3 z-20 shrink-0 relative">
+        <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-indigo-400/40 to-transparent pointer-events-none" />
 
         <div className="flex items-center gap-3.5 min-w-0">
           <div
             className={`w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-500/20 to-indigo-500/20 border overflow-hidden flex items-center justify-center shrink-0 transition-all duration-500 ${
               loading.models || isAnyBusy
                 ? 'border-amber-400/60 animate-slow-glow'
-                : 'border-white/15 shadow-lg'
+                : 'border-white/20 shadow-lg'
             }`}
           >
             <img
@@ -1379,27 +1379,27 @@ export default function FaceEditor() {
           </div>
 
           <div className="flex items-center gap-3 min-w-0">
-            <h1 className="text-[20px] font-bold tracking-[-0.025em] text-white leading-none whitespace-nowrap">
+            <h1 className="text-[22px] font-bold tracking-[-0.025em] text-white leading-none whitespace-nowrap">
               Funny Face Studio
             </h1>
 
             <div
-              className={`hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-xl border transition-all duration-500 ${
+              className={`hidden 2xl:flex items-center gap-2 px-3.5 py-2 rounded-xl border backdrop-blur-xl transition-all duration-500 ${
                 loading.models || isAnyBusy
-                  ? 'bg-amber-500/10 border-amber-400/40 text-amber-200 animate-slow-glow'
-                  : 'bg-white/[0.04] border-white/[0.08] text-slate-300'
+                  ? 'bg-amber-500/15 border-amber-400/40 text-amber-200 animate-slow-glow'
+                  : 'bg-white/[0.06] border-white/[0.12] text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
               }`}
             >
               {loading.models || isAnyBusy ? (
-                <Loader2 size={13} className="text-amber-400 animate-spin shrink-0" />
+                <Loader2 size={15} className="text-amber-400 animate-spin shrink-0" />
               ) : (
                 <span
-                  className={`w-2 h-2 rounded-full shrink-0 ${
+                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                     aiReady ? 'bg-emerald-400 shadow-[0_0_8px_#34D399]' : 'bg-rose-400'
                   }`}
                 />
               )}
-              <span className="text-xs font-medium tracking-tight whitespace-nowrap truncate max-w-[240px]">
+              <span className="text-sm font-medium tracking-tight whitespace-nowrap truncate max-w-[260px]">
                 {status}
               </span>
             </div>
@@ -1408,7 +1408,7 @@ export default function FaceEditor() {
 
         {/* Selector de Hojas 4x3 + Botón + Nueva Hoja */}
         <div className="flex items-center gap-2 min-w-0">
-          <div className="flex items-center bg-[#090B10]/80 p-1 rounded-xl border border-white/[0.08] max-w-[360px] overflow-x-auto gap-1">
+          <div className="flex items-center bg-white/[0.05] backdrop-blur-xl p-1 rounded-xl border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] max-w-[380px] overflow-x-auto gap-1">
             {sheets.map((s, idx) => {
               const filledChars = s.slots.filter((sl) => sl.characterId).length;
               const isActive = idx === activeSheetIdx;
@@ -1419,16 +1419,16 @@ export default function FaceEditor() {
                       setActiveSheetIdx(idx);
                       setSelectedSlotIdx(null);
                     }}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 flex items-center gap-1.5 cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-150 flex items-center gap-2 cursor-pointer ${
                       isActive
-                        ? 'bg-indigo-600 text-white shadow-md shadow-indigo-950/60'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-indigo-500/85 text-white border border-indigo-300/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_4px_12px_rgba(99,102,241,0.35)]'
+                        : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                     }`}
                   >
                     <span>{s.name}</span>
                     <span
-                      className={`text-[10px] px-1.5 rounded font-mono ${
-                        isActive ? 'bg-black/25 text-indigo-100' : 'bg-white/[0.06] text-slate-400'
+                      className={`text-xs px-1.5 py-0.5 rounded font-mono ${
+                        isActive ? 'bg-black/25 text-indigo-100' : 'bg-white/[0.08] text-slate-300'
                       }`}
                     >
                       {filledChars}/12
@@ -1441,9 +1441,9 @@ export default function FaceEditor() {
                           e.stopPropagation();
                           handleDeleteSheet(idx);
                         }}
-                        className="ml-0.5 hover:text-rose-300 opacity-75 hover:opacity-100"
+                        className="ml-0.5 hover:text-rose-200 opacity-80 hover:opacity-100"
                       >
-                        <X size={11} />
+                        <X size={13} />
                       </span>
                     )}
                   </button>
@@ -1454,14 +1454,14 @@ export default function FaceEditor() {
 
           <button
             onClick={handleAddSheet}
-            className="px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 active:scale-[0.97] border border-amber-400/30 text-amber-300 text-xs font-semibold flex items-center gap-1 transition cursor-pointer shrink-0"
+            className="px-3.5 py-2 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 active:scale-[0.97] backdrop-blur-xl border border-amber-300/35 text-amber-200 text-sm font-semibold flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_4px_14px_rgba(0,0,0,0.25)] transition cursor-pointer shrink-0"
           >
-            <Plus size={13} />
+            <Plus size={15} />
             Nueva Hoja
           </button>
         </div>
 
-        {/* Acciones Derecha + Guardar en Pi3 */}
+        {/* Acciones Derecha + Guardar */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={handleManualSync}
@@ -1469,73 +1469,75 @@ export default function FaceEditor() {
             title={
               syncErrorMsg ||
               (hasUnsavedChanges
-                ? 'Tenés cambios sin guardar en la Raspberry Pi'
-                : 'Guardar estado actual en la Raspberry Pi')
+                ? 'Tenés cambios sin guardar'
+                : 'Guardar estado actual')
             }
-            className={`px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+            className={`px-3.5 py-2 rounded-xl border backdrop-blur-xl text-sm font-semibold flex items-center gap-2 transition cursor-pointer ${
               syncStatus === 'saving' || syncStatus === 'loading'
-                ? 'bg-amber-500/15 border-amber-400/30 text-amber-200 cursor-wait'
+                ? 'bg-amber-500/20 border-amber-300/35 text-amber-200 cursor-wait'
                 : hasUnsavedChanges
-                ? 'bg-amber-500 hover:bg-amber-400 border-amber-300 text-slate-950 shadow-md shadow-amber-500/20'
+                ? 'bg-amber-400/90 hover:bg-amber-300 border-amber-200/60 text-slate-950 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_6px_20px_rgba(245,158,11,0.3)]'
                 : syncStatus === 'saved'
-                ? 'bg-emerald-500/10 border-emerald-400/25 text-emerald-300 hover:bg-emerald-500/20'
+                ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
                 : syncStatus === 'error' || syncStatus === 'local'
-                ? 'bg-rose-500/10 border-rose-400/30 text-rose-300 hover:bg-rose-500/20'
-                : 'bg-white/[0.06] border-white/[0.1] text-slate-200 hover:bg-white/[0.12]'
+                ? 'bg-rose-500/15 border-rose-400/35 text-rose-200 hover:bg-rose-500/25 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]'
+                : 'bg-white/[0.07] hover:bg-white/[0.13] border-white/[0.14] text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_4px_14px_rgba(0,0,0,0.25)]'
             }`}
           >
             {syncStatus === 'saving' || syncStatus === 'loading' ? (
               <>
-                <RefreshCw size={13} className="animate-spin" />
+                <RefreshCw size={15} className="animate-spin" />
                 <span>Guardando...</span>
               </>
             ) : hasUnsavedChanges ? (
               <>
-                <Save size={13} />
-                <span>Guardar Pi3</span>
+                <Save size={15} />
+                <span>Guardar</span>
               </>
             ) : syncStatus === 'saved' ? (
               <>
-                <Cloud size={13} />
-                <span>Guardado {formattedSavedTime || 'Pi3'}</span>
+                <Cloud size={15} />
+                <span>Guardado{formattedSavedTime ? ` ${formattedSavedTime}` : ''}</span>
               </>
             ) : syncStatus === 'error' || syncStatus === 'local' ? (
               <>
-                <CloudOff size={13} />
-                <span>Reintentar Pi3</span>
+                <CloudOff size={15} />
+                <span>Reintentar</span>
               </>
             ) : (
               <>
-                <Save size={13} />
-                <span>Guardar Pi3</span>
+                <Save size={15} />
+                <span>Guardar</span>
               </>
             )}
           </button>
 
-          <div className="flex items-center bg-[#090B10]/80 p-1 rounded-xl border border-white/[0.08]">
+          <div className="flex items-center bg-white/[0.06] backdrop-blur-xl p-1 rounded-xl border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
             <button
               onClick={handleUndo}
               disabled={!canUndo}
               title="Deshacer (Ctrl+Z)"
-              className="p-1.5 rounded-lg text-slate-200 hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+              aria-label="Deshacer"
+              className="p-1.5 rounded-lg text-slate-100 hover:bg-white/15 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
             >
-              <Undo2 size={14} />
+              <Undo2 size={16} />
             </button>
             <button
               onClick={handleRedo}
               disabled={!canRedo}
               title="Rehacer (Ctrl+Alt+Z)"
-              className="p-1.5 rounded-lg text-slate-200 hover:bg-white/10 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
+              aria-label="Rehacer"
+              className="p-1.5 rounded-lg text-slate-100 hover:bg-white/15 disabled:opacity-30 disabled:pointer-events-none transition cursor-pointer"
             >
-              <Redo2 size={14} />
+              <Redo2 size={16} />
             </button>
           </div>
 
           <button
             onClick={() => setShowNotesModal(true)}
-            className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] active:scale-[0.97] border border-white/[0.08] text-xs font-medium text-slate-200 flex items-center gap-1.5 transition cursor-pointer"
+            className="px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] active:scale-[0.97] backdrop-blur-xl border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_4px_14px_rgba(0,0,0,0.25)] text-sm font-medium text-slate-100 flex items-center gap-1.5 transition cursor-pointer"
           >
-            <Info size={13} className="text-amber-400" />
+            <Info size={15} className="text-amber-400" />
             Notas
           </button>
 
@@ -1544,9 +1546,9 @@ export default function FaceEditor() {
               setTutorialStep(0);
               setShowTutorial(true);
             }}
-            className="px-2.5 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] active:scale-[0.97] border border-white/[0.08] text-xs font-medium text-slate-200 flex items-center gap-1.5 transition cursor-pointer"
+            className="px-3 py-2 rounded-xl bg-white/[0.07] hover:bg-white/[0.13] active:scale-[0.97] backdrop-blur-xl border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_4px_14px_rgba(0,0,0,0.25)] text-sm font-medium text-slate-100 flex items-center gap-1.5 transition cursor-pointer"
           >
-            <HelpCircle size={13} className="text-indigo-400" />
+            <HelpCircle size={15} className="text-indigo-400" />
             Guía
           </button>
 
@@ -1554,12 +1556,12 @@ export default function FaceEditor() {
             onClick={handleExportSheet}
             disabled={!activeSheet || loading.exporting}
             title="Descargar la hoja activa en PNG 1:1"
-            className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-[0.97] disabled:bg-white/[0.05] disabled:text-slate-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-indigo-950/50 transition cursor-pointer justify-center"
+            className="px-3.5 py-2 rounded-xl bg-indigo-500/80 hover:bg-indigo-500/95 active:scale-[0.97] backdrop-blur-xl border border-indigo-300/35 disabled:bg-white/[0.05] disabled:border-white/10 disabled:text-slate-500 text-white text-sm font-semibold flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_6px_20px_rgba(99,102,241,0.35)] transition cursor-pointer justify-center"
           >
             {loading.exporting ? (
-              <Loader2 size={13} className="animate-spin" />
+              <Loader2 size={15} className="animate-spin" />
             ) : (
-              <Download size={13} strokeWidth={2.2} />
+              <Download size={15} strokeWidth={2.2} />
             )}
             <span>PNG</span>
           </button>
@@ -1568,12 +1570,12 @@ export default function FaceEditor() {
             onClick={handleExportPDF}
             disabled={!sheets.length || loading.exporting}
             title="Descargar todas las hojas en un solo PDF"
-            className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 active:scale-[0.97] disabled:bg-white/[0.05] disabled:text-slate-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg shadow-rose-950/40 transition cursor-pointer justify-center"
+            className="px-3.5 py-2 rounded-xl bg-rose-500/80 hover:bg-rose-500/95 active:scale-[0.97] backdrop-blur-xl border border-rose-300/35 disabled:bg-white/[0.05] disabled:border-white/10 disabled:text-slate-500 text-white text-sm font-semibold flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_6px_20px_rgba(244,63,94,0.3)] transition cursor-pointer justify-center"
           >
             {loading.exporting ? (
-              <Loader2 size={13} className="animate-spin" />
+              <Loader2 size={15} className="animate-spin" />
             ) : (
-              <FileText size={13} strokeWidth={2.2} />
+              <FileText size={15} strokeWidth={2.2} />
             )}
             <span>PDF ({sheets.length})</span>
           </button>
@@ -1583,33 +1585,33 @@ export default function FaceEditor() {
       {/* CUERPO PRINCIPAL: IZQUIERDA (PERSONAJES) + CENTRO (GRILLA 4x3) + DERECHA (ROSTROS) */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* SIDEBAR IZQUIERDA: GALERÍA DE PERSONAJES RECORTADOS */}
-        <aside className="w-[300px] bg-[#0E1117] border-r border-white/[0.08] flex flex-col p-3 gap-3 z-10 shrink-0">
-          <div className="p-3 rounded-2xl bg-[#151923] border border-white/[0.07] flex-1 flex flex-col min-h-0">
-            <div className="flex items-center justify-between mb-2.5">
+        <aside className="w-[320px] bg-[#0D1018]/90 backdrop-blur-xl border-r border-white/[0.1] flex flex-col p-3.5 gap-3 z-10 shrink-0">
+          <div className="p-3.5 rounded-2xl bg-[#141926]/70 backdrop-blur-2xl border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_32px_rgba(0,0,0,0.35)] flex-1 flex flex-col min-h-0">
+            <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-lg bg-indigo-500/15 border border-indigo-400/20 flex items-center justify-center">
-                  <Layers size={13} className="text-indigo-400" />
+                <div className="w-7 h-7 rounded-lg bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center">
+                  <Layers size={15} className="text-indigo-300" />
                 </div>
-                <span className="text-xs font-semibold tracking-tight text-white">
+                <span className="text-sm font-semibold tracking-tight text-white">
                   1. Personajes ({filteredCharacters.length})
                 </span>
               </div>
 
               <label
-                className={`px-2.5 py-1 rounded-xl border text-[11px] font-medium flex items-center gap-1 transition ${
+                className={`px-3 py-1.5 rounded-xl border backdrop-blur-xl text-xs font-semibold flex items-center gap-1.5 transition ${
                   loading.templates.active
-                    ? 'bg-indigo-500/20 border-indigo-400/30 text-indigo-200 cursor-wait'
-                    : 'cursor-pointer bg-indigo-500/15 hover:bg-indigo-500/25 border-indigo-400/25 text-indigo-300'
+                    ? 'bg-indigo-500/20 border-indigo-400/35 text-indigo-200 cursor-wait'
+                    : 'cursor-pointer bg-indigo-500/20 hover:bg-indigo-500/30 border-indigo-300/30 text-indigo-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
                 }`}
               >
                 {loading.templates.active ? (
                   <>
-                    <Loader2 size={11} className="animate-spin" />
+                    <Loader2 size={13} className="animate-spin" />
                     {loading.templates.current}/{loading.templates.total}
                   </>
                 ) : (
                   <>
-                    <Plus size={11} /> Plantilla
+                    <Plus size={13} /> Plantilla
                   </>
                 )}
                 <input
@@ -1625,13 +1627,13 @@ export default function FaceEditor() {
 
             {/* Filtro por plantilla */}
             {templateIndices.length > 1 && (
-              <div className="flex items-center gap-1 overflow-x-auto pb-2 mb-1.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-2.5 mb-2">
                 <button
                   onClick={() => setTemplateFilter('all')}
-                  className={`px-2 py-1 rounded-lg text-[10px] font-semibold transition cursor-pointer shrink-0 ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
                     templateFilter === 'all'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-white/[0.05] text-slate-400 hover:text-white'
+                      ? 'bg-indigo-500/85 text-white border border-indigo-300/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                      : 'bg-white/[0.06] border border-white/[0.1] text-slate-300 hover:text-white hover:bg-white/[0.12]'
                   }`}
                 >
                   Todos
@@ -1640,10 +1642,10 @@ export default function FaceEditor() {
                   <button
                     key={tIdx}
                     onClick={() => setTemplateFilter(tIdx)}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-semibold transition cursor-pointer shrink-0 ${
+                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
                       templateFilter === tIdx
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-white/[0.05] text-slate-400 hover:text-white'
+                        ? 'bg-indigo-500/85 text-white border border-indigo-300/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
+                        : 'bg-white/[0.06] border border-white/[0.1] text-slate-300 hover:text-white hover:bg-white/[0.12]'
                     }`}
                   >
                     P{tIdx + 1}
@@ -1652,7 +1654,7 @@ export default function FaceEditor() {
               </div>
             )}
 
-            <p className="text-[11px] text-slate-400 mb-2">
+            <p className="text-xs text-slate-300 leading-relaxed mb-2.5">
               Arrastrá un personaje a cualquier casillero de la grilla 4×3.
             </p>
 
@@ -1759,17 +1761,17 @@ export default function FaceEditor() {
 
           {/* Inspector Flotante de Pivote */}
           {selectedSlot && selectedSlot.characterId && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-[#151923]/92 backdrop-blur-2xl border border-indigo-400/25 shadow-2xl">
-              <span className="text-[11px] font-semibold text-amber-400 flex items-center gap-1">
-                <Crosshair size={13} /> Casillero {selectedSlot.slotIndex + 1}
+            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#131826]/75 backdrop-blur-2xl border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_16px_40px_rgba(0,0,0,0.55)]">
+              <span className="text-sm font-semibold text-amber-300 flex items-center gap-1.5">
+                <Crosshair size={15} /> Casillero {selectedSlot.slotIndex + 1}
               </span>
 
               {selectedSlot.photoId && (
                 <>
-                  <div className="h-3.5 w-[1px] bg-white/10" />
+                  <div className="h-4 w-[1px] bg-white/15" />
 
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-slate-400">Escala</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-slate-200 font-medium">Escala</span>
                     <input
                       type="range"
                       min={0.05}
@@ -1781,12 +1783,12 @@ export default function FaceEditor() {
                           scale: parseFloat(e.target.value),
                         })
                       }
-                      className="w-20 accent-amber-400 cursor-pointer"
+                      className="w-24 accent-amber-400 cursor-pointer"
                     />
                   </div>
 
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-slate-400">Giro</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-slate-200 font-medium">Giro</span>
                     <input
                       type="range"
                       min={-60}
@@ -1798,13 +1800,13 @@ export default function FaceEditor() {
                           rotation: parseFloat(e.target.value),
                         })
                       }
-                      className="w-16 accent-indigo-400 cursor-pointer"
+                      className="w-20 accent-indigo-400 cursor-pointer"
                     />
                   </div>
 
                   <button
                     onClick={recenterSelectedFace}
-                    className="px-2 py-1 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/25 text-[11px] font-medium text-indigo-200 transition cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 backdrop-blur-xl border border-indigo-300/30 text-sm font-medium text-indigo-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.15)] transition cursor-pointer"
                   >
                     Centrar
                   </button>
@@ -1812,45 +1814,49 @@ export default function FaceEditor() {
                   <button
                     onClick={clearSelectedFace}
                     title="Quitar cara"
-                    className="p-1.5 rounded-lg hover:bg-amber-500/20 text-amber-300 transition cursor-pointer"
+                    aria-label="Quitar cara"
+                    className="p-2 rounded-xl hover:bg-amber-500/20 border border-transparent hover:border-amber-400/30 text-amber-300 transition cursor-pointer"
                   >
-                    <UserMinus size={13} />
+                    <UserMinus size={15} />
                   </button>
                 </>
               )}
 
-              <div className="h-3.5 w-[1px] bg-white/10" />
+              <div className="h-4 w-[1px] bg-white/15" />
 
               <button
                 onClick={clearSelectedCharacter}
                 title="Quitar personaje del casillero"
-                className="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400 transition cursor-pointer"
+                aria-label="Quitar personaje del casillero"
+                className="p-2 rounded-xl hover:bg-rose-500/20 border border-transparent hover:border-rose-400/30 text-rose-300 transition cursor-pointer"
               >
-                <Trash2 size={13} />
+                <Trash2 size={15} />
               </button>
             </div>
           )}
 
           {/* Controles de Zoom */}
-          <div className="absolute bottom-5 right-5 z-20 flex items-center gap-1 bg-[#151923]/90 backdrop-blur-2xl border border-white/10 p-1 rounded-xl shadow-xl">
+          <div className="absolute bottom-5 right-5 z-20 flex items-center gap-1.5 bg-[#131826]/75 backdrop-blur-2xl border border-white/[0.16] p-1.5 rounded-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_16px_40px_rgba(0,0,0,0.55)]">
             <button
               onClick={() => setStageScale((s) => Math.max(0.05, +(s - 0.03).toFixed(2)))}
-              className="p-1.5 hover:bg-white/10 active:scale-95 rounded-lg text-slate-200 transition cursor-pointer"
+              className="p-2 hover:bg-white/15 active:scale-95 rounded-xl text-slate-100 transition cursor-pointer"
               title="Alejar"
+              aria-label="Alejar"
             >
-              <ZoomOut size={14} />
+              <ZoomOut size={16} />
             </button>
-            <span className="text-[11px] font-mono px-2 text-indigo-300 min-w-[44px] text-center">
+            <span className="text-sm font-mono font-medium px-2 text-indigo-200 min-w-[52px] text-center">
               {Math.round(stageScale * 100)}%
             </span>
             <button
               onClick={() => setStageScale((s) => Math.min(3, +(s + 0.05).toFixed(2)))}
-              className="p-1.5 hover:bg-white/10 active:scale-95 rounded-lg text-slate-200 transition cursor-pointer"
+              className="p-2 hover:bg-white/15 active:scale-95 rounded-xl text-slate-100 transition cursor-pointer"
               title="Acercar"
+              aria-label="Acercar"
             >
-              <ZoomIn size={14} />
+              <ZoomIn size={16} />
             </button>
-            <div className="w-[1px] h-3.5 bg-white/10 mx-0.5" />
+            <div className="w-[1px] h-4 bg-white/15 mx-0.5" />
             <button
               onClick={() => {
                 const fit = Math.min(
@@ -1864,10 +1870,10 @@ export default function FaceEditor() {
                   y: Math.max(20, (canvasSize.height - SHEET_HEIGHT * fit) / 2),
                 });
               }}
-              className="px-2.5 py-1.5 hover:bg-white/10 active:scale-95 rounded-lg text-slate-200 text-[11px] font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+              className="px-3 py-1.5 hover:bg-white/15 active:scale-95 rounded-xl text-slate-100 text-sm font-medium flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
               title="Ajustar hoja a pantalla"
             >
-              <RotateCcw size={13} />
+              <RotateCcw size={15} />
               <span>Ajustar</span>
             </button>
           </div>
@@ -2121,32 +2127,32 @@ export default function FaceEditor() {
         </main>
 
         {/* SIDEBAR DERECHA: BANDEJA DE ROSTROS */}
-        <aside className="w-[268px] bg-[#0E1117] border-l border-white/[0.08] flex flex-col p-3 gap-3 z-10 shrink-0">
-          <div className="p-3 rounded-2xl bg-[#151923] border border-white/[0.07] flex-1 flex flex-col min-h-0">
-            <div className="flex items-center justify-between mb-2.5">
+        <aside className="w-[288px] bg-[#0D1018]/90 backdrop-blur-xl border-l border-white/[0.1] flex flex-col p-3.5 gap-3 z-10 shrink-0">
+          <div className="p-3.5 rounded-2xl bg-[#141926]/70 backdrop-blur-2xl border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_32px_rgba(0,0,0,0.35)] flex-1 flex flex-col min-h-0">
+            <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-400/20 flex items-center justify-center">
-                  <ImageIcon size={13} className="text-amber-400" />
+                <div className="w-7 h-7 rounded-lg bg-amber-500/20 border border-amber-400/30 flex items-center justify-center">
+                  <ImageIcon size={15} className="text-amber-300" />
                 </div>
-                <span className="text-xs font-semibold tracking-tight text-white">
+                <span className="text-sm font-semibold tracking-tight text-white">
                   2. Rostros ({photos.length})
                 </span>
               </div>
               <label
-                className={`px-2.5 py-1 rounded-xl border text-[11px] font-medium flex items-center gap-1 transition ${
+                className={`px-3 py-1.5 rounded-xl border backdrop-blur-xl text-xs font-semibold flex items-center gap-1.5 transition ${
                   loading.photos.active
-                    ? 'bg-white/[0.08] border-white/15 text-amber-300 cursor-wait'
-                    : 'cursor-pointer bg-white/[0.07] hover:bg-white/[0.12] border-white/10 text-white'
+                    ? 'bg-white/[0.08] border-white/20 text-amber-300 cursor-wait'
+                    : 'cursor-pointer bg-white/[0.08] hover:bg-white/[0.15] border-white/[0.16] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.14)]'
                 }`}
               >
                 {loading.photos.active ? (
                   <>
-                    <Loader2 size={11} className="animate-spin text-amber-400" />
+                    <Loader2 size={13} className="animate-spin text-amber-400" />
                     {loading.photos.current}/{loading.photos.total}
                   </>
                 ) : (
                   <>
-                    <Upload size={11} /> Subir
+                    <Upload size={13} /> Subir
                   </>
                 )}
                 <input
@@ -2161,13 +2167,13 @@ export default function FaceEditor() {
             </div>
 
             {loading.photos.active && (
-              <div className="mb-2.5 p-2 rounded-xl bg-[#0E1117] border border-amber-400/20">
-                <div className="flex items-center justify-between text-[10px] mb-1">
-                  <span className="text-amber-300 font-medium flex items-center gap-1">
-                    <Loader2 size={10} className="animate-spin" />
+              <div className="mb-3 p-2.5 rounded-xl bg-white/[0.05] border border-amber-400/25">
+                <div className="flex items-center justify-between text-xs mb-1.5">
+                  <span className="text-amber-300 font-medium flex items-center gap-1.5">
+                    <Loader2 size={12} className="animate-spin" />
                     Detectando...
                   </span>
-                  <span className="font-mono text-slate-300">{photoProgressPercent}%</span>
+                  <span className="font-mono text-slate-200">{photoProgressPercent}%</span>
                 </div>
                 <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden">
                   <div
@@ -2187,21 +2193,21 @@ export default function FaceEditor() {
                 loading.autoFill ||
                 loading.photos.active
               }
-              className="w-full mb-2.5 py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 active:scale-[0.98] disabled:from-white/[0.05] disabled:to-white/[0.05] disabled:text-slate-600 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/15 transition cursor-pointer"
+              className="w-full mb-3 py-2.5 px-3.5 rounded-xl bg-amber-400/90 hover:bg-amber-300 active:scale-[0.98] backdrop-blur-xl border border-amber-200/50 disabled:bg-white/[0.05] disabled:border-white/10 disabled:text-slate-500 text-slate-950 text-sm font-bold flex items-center justify-center gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_6px_20px_rgba(245,158,11,0.28)] transition cursor-pointer"
             >
               {loading.autoFill ? (
                 <>
-                  <Loader2 size={13} className="animate-spin" />
+                  <Loader2 size={15} className="animate-spin" />
                   Encuadrando...
                 </>
               ) : (
                 <>
-                  <Sparkles size={13} /> Auto-completar hoja
+                  <Sparkles size={15} /> Auto-completar hoja
                 </>
               )}
             </button>
 
-            <p className="text-[11px] text-slate-400 mb-2">
+            <p className="text-xs text-slate-300 leading-relaxed mb-2.5">
               Arrastrá una cara sobre un personaje colocado.
             </p>
 
@@ -2239,39 +2245,39 @@ export default function FaceEditor() {
 
       {/* MODAL TUTORIAL */}
       {showTutorial && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-[#131722] border border-white/10 shadow-2xl overflow-hidden">
-            <div className="p-6">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-[#131826]/85 backdrop-blur-2xl border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden">
+            <div className="p-7">
               <div className="flex items-center justify-between mb-4">
-                <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-400/25 text-[11px] font-semibold tracking-wide">
+                <span className="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/30 text-xs font-semibold tracking-wide">
                   Paso {tutorialStep + 1} de {TUTORIAL_STEPS.length}
                 </span>
                 <button
                   onClick={closeTutorial}
-                  className="text-xs text-slate-400 hover:text-white transition cursor-pointer"
+                  className="text-sm text-slate-300 hover:text-white transition cursor-pointer"
                 >
                   Omitir
                 </button>
               </div>
 
-              <h3 className="text-lg font-semibold text-white tracking-[-0.02em] mb-2">
+              <h3 className="text-xl font-semibold text-white tracking-[-0.02em] mb-2.5">
                 {TUTORIAL_STEPS[tutorialStep].title}
               </h3>
-              <p className="text-xs text-slate-300 leading-relaxed mb-4">
+              <p className="text-sm text-slate-200 leading-relaxed mb-4">
                 {TUTORIAL_STEPS[tutorialStep].description}
               </p>
 
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/20 text-xs text-amber-200 leading-relaxed">
-                💡 {TUTORIAL_STEPS[tutorialStep].tip}
+              <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/25 text-sm text-amber-100 leading-relaxed">
+                {TUTORIAL_STEPS[tutorialStep].tip}
               </div>
 
-              <div className="flex items-center justify-between mt-6 pt-4 border-t border-white/[0.08]">
+              <div className="flex items-center justify-between mt-6 pt-4 border-t border-white/[0.1]">
                 <div className="flex gap-1.5">
                   {TUTORIAL_STEPS.map((_, i) => (
                     <span
                       key={i}
-                      className={`h-1.5 rounded-full transition-all ${
-                        i === tutorialStep ? 'w-5 bg-indigo-500' : 'w-1.5 bg-white/15'
+                      className={`h-2 rounded-full transition-all ${
+                        i === tutorialStep ? 'w-6 bg-indigo-400' : 'w-2 bg-white/20'
                       }`}
                     />
                   ))}
@@ -2281,25 +2287,25 @@ export default function FaceEditor() {
                   {tutorialStep > 0 && (
                     <button
                       onClick={() => setTutorialStep((s) => s - 1)}
-                      className="px-3 py-1.5 rounded-lg bg-white/[0.07] hover:bg-white/[0.12] text-xs font-medium text-white flex items-center gap-1 transition cursor-pointer"
+                      className="px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.14] text-sm font-medium text-white flex items-center gap-1 transition cursor-pointer"
                     >
-                      <ChevronLeft size={13} /> Anterior
+                      <ChevronLeft size={15} /> Anterior
                     </button>
                   )}
 
                   {tutorialStep < TUTORIAL_STEPS.length - 1 ? (
                     <button
                       onClick={() => setTutorialStep((s) => s + 1)}
-                      className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-indigo-500/85 hover:bg-indigo-500 border border-indigo-300/35 text-white text-sm font-semibold flex items-center gap-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition cursor-pointer"
                     >
-                      Siguiente <ChevronRight size={13} />
+                      Siguiente <ChevronRight size={15} />
                     </button>
                   ) : (
                     <button
                       onClick={closeTutorial}
-                      className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-amber-400/95 hover:bg-amber-300 border border-amber-200/50 text-slate-950 text-sm font-bold flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] transition cursor-pointer"
                     >
-                      <Check size={13} strokeWidth={2.5} /> Comenzar
+                      <Check size={15} strokeWidth={2.5} /> Comenzar
                     </button>
                   )}
                 </div>
@@ -2311,45 +2317,46 @@ export default function FaceEditor() {
 
       {/* MODAL DE NOTAS */}
       {showNotesModal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-3xl bg-[#131722] border border-white/10 shadow-2xl p-6">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-base font-semibold text-white tracking-[-0.02em]">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-3xl bg-[#131826]/85 backdrop-blur-2xl border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_24px_60px_rgba(0,0,0,0.65)] p-7">
+            <div className="flex items-center justify-between mb-5">
+              <h3 className="text-lg font-semibold text-white tracking-[-0.02em]">
                 Notas y Atajos
               </h3>
               <button
                 onClick={() => setShowNotesModal(false)}
-                className="p-1 rounded-full bg-white/[0.07] hover:bg-white/[0.12] text-slate-400 transition cursor-pointer"
+                className="p-1.5 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-slate-300 transition cursor-pointer"
               >
-                <X size={15} />
+                <X size={16} />
               </button>
             </div>
 
-            <div className="space-y-2.5 text-xs text-slate-300 leading-relaxed">
-              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06]">
-                <strong className="text-emerald-400 block mb-0.5">Sincronización Raspberry Pi</strong>
-                Cada cambio en las hojas 4×3 se guarda automáticamente en tu n8n para abrirlo desde cualquier PC.
+            <div className="space-y-3 text-sm text-slate-200 leading-relaxed">
+              <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/[0.1]">
+                <strong className="text-emerald-300 block mb-1">Guardado en la nube</strong>
+                Tocá Guardar arriba para sincronizar tus hojas 4×3 y continuar desde cualquier PC.
               </div>
 
-              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06]">
-                <strong className="text-amber-400 block mb-0.5">Pivote centrado</strong>
+              <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/[0.1]">
+                <strong className="text-amber-300 block mb-1">Pivote centrado</strong>
                 El punto ámbar en el centro de la cara fija el origen de escala y rotación al arrastrar desde cualquier esquina.
               </div>
 
-              <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06]">
-                <strong className="text-white block mb-1">Atajos de teclado</strong>
-                <ul className="space-y-1 text-slate-400">
-                  <li><span className="text-slate-200">Rueda del mouse:</span> Zoom sobre el cursor</li>
-                  <li><span className="text-slate-200">Arrastrar fondo:</span> Mover la hoja</li>
-                  <li><span className="text-slate-200">Suprimir:</span> Quitar cara seleccionada</li>
-                  <li><span className="text-slate-200">Escape:</span> Deseleccionar</li>
+              <div className="p-3.5 rounded-xl bg-white/[0.05] border border-white/[0.1]">
+                <strong className="text-white block mb-1.5">Atajos de teclado</strong>
+                <ul className="space-y-1.5 text-slate-300">
+                  <li><span className="text-white font-medium">Ctrl + Z / Ctrl + Alt + Z:</span> Deshacer / Rehacer</li>
+                  <li><span className="text-white font-medium">Rueda del mouse:</span> Zoom sobre el cursor</li>
+                  <li><span className="text-white font-medium">Arrastrar fondo:</span> Mover la hoja</li>
+                  <li><span className="text-white font-medium">Suprimir:</span> Quitar cara seleccionada</li>
+                  <li><span className="text-white font-medium">Escape:</span> Deseleccionar</li>
                 </ul>
               </div>
             </div>
 
             <button
               onClick={() => setShowNotesModal(false)}
-              className="w-full mt-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition cursor-pointer"
+              className="w-full mt-5 py-2.5 rounded-xl bg-indigo-500/85 hover:bg-indigo-500 border border-indigo-300/35 text-sm font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition cursor-pointer"
             >
               Cerrar
             </button>
