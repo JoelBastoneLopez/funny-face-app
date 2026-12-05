@@ -24,3 +24,29 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+@keyframes slowGlowPulse {
+  0%, 100% {
+    opacity: 0.72;
+    box-shadow: 0 0 12px rgba(245, 158, 11, 0.25), 0 0 24px rgba(99, 102, 241, 0.18);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 22px rgba(245, 158, 11, 0.55), 0 0 42px rgba(99, 102, 241, 0.35);
+  }
+}
+
+.animate-slow-glow {
+  animation: slowGlowPulse 3.2s ease-in-out infinite;
+}
+
+
+.byjoe {
+  font-size: 0.9em;
+  font-weight: 100;
+  font-style: italic;
+  color: orange;
+  text-shadow:
+    0 0 8px yellow,
+    0 0 10px orange;
+}
