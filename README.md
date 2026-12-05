@@ -1,36 +1,38 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<div align="center">
+  <img src="./public/logo.png" alt="Funny Face Studio Logo" width="84" height="84" />
+  <h1>Funny Face Studio</h1>
+  <p>
+    <strong>AI-powered face placement & compositing studio for custom event templates.</strong>
+  </p>
+  <p>
+    Built with Next.js, React Konva, and local browser-based facial recognition — zero server uploads, instant 1:1 print-ready exports.
+  </p>
+</div>
 
-## Getting Started
+---
 
-First, run the development server:
+## ✨ Key Features
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Automatic Template Slot Detection:** Upload PNGs with alpha cutouts or JPGs with dark face placeholders; the engine automatically scans and maps every character slot.
+- **Client-Side AI Facial Alignment:** Powered by `face-api.js` (`SSD Mobilenetv1` + 68-point facial landmarks) to detect eyes, nose bridge, and head tilt angle—auto-rotating and centering faces inside each slot.
+- **100% Private & Local Processing:** All photos and templates stay strictly inside the user's browser memory. Nothing is uploaded to external servers.
+- **Pivot-Locked Interactive Canvas:** Built on `Konva.js` with a face-centered transformation anchor so scaling and rotation happen symmetrically around the center of the face.
+- **Multi-Sheet Workflow & Drag-and-Drop:** Manage multiple template sheets in parallel, batch-fill all characters in one click, or drag individual photos onto specific characters.
+- **Full-Resolution 1:1 PNG Export:** Downloads composite sheets at their native pixel dimensions regardless of current viewport zoom (`5%`–`300%`).
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## 🛠️ Tech Stack
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- **Framework:** [Next.js](https://nextjs.org/) (App Router) & React
+- **Canvas & Transform Engine:** [Konva.js](https://konvajs.org/) & `react-konva`
+- **AI Face Detection:** [face-api.js](https://github.com/justadudewhohacks/face-api.js)
+- **Styling & Icons:** Tailwind CSS & [Lucide Icons](https://lucide.dev/)
 
-## Learn More
+---
 
-To learn more about Next.js, take a look at the following resources:
+## 🚀 Getting Started
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. **Install dependencies:**
+   ```bash
+   npm install --legacy-peer-deps
