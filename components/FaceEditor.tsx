@@ -242,6 +242,7 @@ export default function FaceEditor() {
   const [showTutorial, setShowTutorial] = useState(false);
   const [tutorialStep, setTutorialStep] = useState(0);
   const [showNotesModal, setShowNotesModal] = useState(false);
+  const [mobileDrawer, setMobileDrawer] = useState<'none' | 'characters' | 'photos'>('none');
 
   const [stageScale, setStageScale] = useState(0.1);
   const [stagePos, setStagePos] = useState({ x: 80, y: 24 });
@@ -289,11 +290,19 @@ export default function FaceEditor() {
 
   useEffect(() => {
     const updateSize = () => {
-      // Left sidebar 320px + Right sidebar 288px = 608px
-      setCanvasSize({
-        width: Math.max(300, window.innerWidth - 608),
-        height: Math.max(300, window.innerHeight - 88),
-      });
+      if (window.innerWidth >= 1024) {
+        // Desktop: Left sidebar 320px + Right sidebar 288px = 608px
+        setCanvasSize({
+          width: Math.max(300, window.innerWidth - 608),
+          height: Math.max(300, window.innerHeight - 88),
+        });
+      } else {
+        // Mobile/Tablet: full width, minus mobile header (64px) + sheet strip (48px) + bottom bar (64px)
+        setCanvasSize({
+          width: Math.max(280, window.innerWidth),
+          height: Math.max(260, window.innerHeight - 176),
+        });
+      }
     };
     updateSize();
     window.addEventListener('resize', updateSize);
@@ -777,13 +786,18 @@ export default function FaceEditor() {
         }
 
         // Centrar hoja 4x3 en el workspace
-        const availW = Math.max(300, window.innerWidth - 608);
-        const availH = Math.max(300, window.innerHeight - 148);
-        const fitScale = Math.min(availH / SHEET_HEIGHT, (availW - 60) / SHEET_WIDTH, 0.25);
+        const isDesktop = window.innerWidth >= 1024;
+        const availW = isDesktop
+          ? Math.max(300, window.innerWidth - 608)
+          : Math.max(280, window.innerWidth);
+        const availH = isDesktop
+          ? Math.max(300, window.innerHeight - 148)
+          : Math.max(260, window.innerHeight - 210);
+        const fitScale = Math.min(availH / SHEET_HEIGHT, (availW - 32) / SHEET_WIDTH, 0.25);
         setStageScale(fitScale);
         setStagePos({
-          x: Math.max(24, (availW - SHEET_WIDTH * fitScale) / 2),
-          y: Math.max(20, (availH + 40 - SHEET_HEIGHT * fitScale) / 2),
+          x: Math.max(16, (availW - SHEET_WIDTH * fitScale) / 2),
+          y: Math.max(16, (availH + 20 - SHEET_HEIGHT * fitScale) / 2),
         });
 
         // 2. Analizar rostros precargados
@@ -1363,8 +1377,140 @@ export default function FaceEditor() {
 
   return (
     <div className="flex flex-col h-screen w-screen bg-[#090B10] text-[#F4F5F7] overflow-hidden select-none font-sans antialiased">
-      {/* BARRA SUPERIOR */}
-      <header className="h-[88px] px-5 bg-[#0F131D]/75 backdrop-blur-2xl border-b border-white/[0.12] shadow-[0_8px_32px_rgba(0,0,0,0.45)] flex items-center justify-between gap-3 z-20 shrink-0 relative">
+      {/* BARRA SUPERIOR MOBILE (< 1024px) */}
+      <header className="flex lg:hidden h-[64px] px-3 bg-[#0F131D]/80 backdrop-blur-2xl border-b border-white/[0.12] items-center justify-between gap-2 z-20 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-500/20 to-indigo-500/20 border border-white/20 overflow-hidden flex items-center justify-center shrink-0">
+            <img
+              src="./logo.png"
+              alt="Funny Face Studio"
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                (e.currentTarget as HTMLImageElement).style.display = 'none';
+              }}
+            />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-base font-bold text-white leading-tight truncate">
+              Funny Face
+            </h1>
+            <p className="text-xs text-slate-300 truncate max-w-[115px]">{status}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={handleManualSync}
+            disabled={syncStatus === 'saving' || syncStatus === 'loading'}
+            className={`min-h-[42px] px-3 rounded-xl border backdrop-blur-xl text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+              hasUnsavedChanges
+                ? 'bg-amber-400/90 border-amber-200/60 text-slate-950'
+                : syncStatus === 'saved'
+                ? 'bg-emerald-500/15 border-emerald-400/30 text-emerald-200'
+                : 'bg-white/[0.08] border-white/[0.14] text-slate-100'
+            }`}
+          >
+            {syncStatus === 'saving' || syncStatus === 'loading' ? (
+              <RefreshCw size={15} className="animate-spin" />
+            ) : hasUnsavedChanges ? (
+              <>
+                <Save size={15} />
+                <span>Guardar</span>
+              </>
+            ) : (
+              <Cloud size={15} />
+            )}
+          </button>
+
+          <button
+            onClick={handleExportSheet}
+            disabled={!activeSheet || loading.exporting}
+            aria-label="Exportar PNG"
+            className="min-h-[42px] min-w-[42px] px-2.5 rounded-xl bg-indigo-500/85 border border-indigo-300/35 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+          >
+            <Download size={15} />
+            <span>PNG</span>
+          </button>
+
+          <button
+            onClick={handleExportPDF}
+            disabled={!sheets.length || loading.exporting}
+            aria-label="Exportar PDF"
+            className="min-h-[42px] min-w-[42px] px-2.5 rounded-xl bg-rose-500/85 border border-rose-300/35 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+          >
+            <FileText size={15} />
+            <span>PDF</span>
+          </button>
+        </div>
+      </header>
+
+      {/* TIRA DE HOJAS MOBILE (< 1024px) */}
+      <div className="flex lg:hidden h-[48px] px-3 bg-[#0B0E16]/90 border-b border-white/[0.08] items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto flex-1">
+          {sheets.map((s, idx) => {
+            const isActive = idx === activeSheetIdx;
+            const filledChars = s.slots.filter((sl) => sl.characterId).length;
+            return (
+              <button
+                key={`mob-${s.id}`}
+                onClick={() => {
+                  setActiveSheetIdx(idx);
+                  setSelectedSlotIdx(null);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer ${
+                  isActive
+                    ? 'bg-indigo-500/85 text-white border border-indigo-300/35'
+                    : 'bg-white/[0.06] text-slate-300'
+                }`}
+              >
+                <span>{s.name}</span>
+                <span className="font-mono opacity-80">{filledChars}/12</span>
+                {sheets.length > 1 && isActive && (
+                  <span
+                    role="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteSheet(idx);
+                    }}
+                    className="ml-0.5 text-rose-200"
+                  >
+                    <X size={13} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            onClick={handleUndo}
+            disabled={!canUndo}
+            aria-label="Deshacer"
+            className="w-9 h-9 rounded-lg bg-white/[0.07] border border-white/[0.12] text-white flex items-center justify-center disabled:opacity-30"
+          >
+            <Undo2 size={15} />
+          </button>
+          <button
+            onClick={handleRedo}
+            disabled={!canRedo}
+            aria-label="Rehacer"
+            className="w-9 h-9 rounded-lg bg-white/[0.07] border border-white/[0.12] text-white flex items-center justify-center disabled:opacity-30"
+          >
+            <Redo2 size={15} />
+          </button>
+          <button
+            onClick={handleAddSheet}
+            className="px-2.5 h-9 rounded-lg bg-amber-400/20 border border-amber-300/35 text-amber-200 text-xs font-semibold flex items-center gap-1 shrink-0"
+          >
+            <Plus size={14} />
+            Hoja
+          </button>
+        </div>
+      </div>
+
+      {/* BARRA SUPERIOR DESKTOP (>= 1024px) */}
+      <header className="hidden lg:flex h-[88px] px-5 bg-[#0F131D]/75 backdrop-blur-2xl border-b border-white/[0.12] shadow-[0_8px_32px_rgba(0,0,0,0.45)] items-center justify-between gap-3 z-20 shrink-0 relative">
         <div className="absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-indigo-400/40 to-transparent pointer-events-none" />
 
         <div className="flex items-center gap-3.5 min-w-0">
@@ -1592,7 +1738,7 @@ export default function FaceEditor() {
       {/* CUERPO PRINCIPAL: IZQUIERDA (PERSONAJES) + CENTRO (GRILLA 4x3) + DERECHA (ROSTROS) */}
       <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* SIDEBAR IZQUIERDA: GALERÍA DE PERSONAJES RECORTADOS */}
-        <aside className="w-[320px] bg-[#0D1018]/90 backdrop-blur-xl border-r border-white/[0.1] flex flex-col p-3.5 gap-3 z-10 shrink-0">
+        <aside className="hidden lg:flex w-[320px] bg-[#0D1018]/90 backdrop-blur-xl border-r border-white/[0.1] flex-col p-3.5 gap-3 z-10 shrink-0">
           <div className="p-3.5 rounded-2xl bg-[#141926]/70 backdrop-blur-2xl border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_32px_rgba(0,0,0,0.35)] flex-1 flex flex-col min-h-0">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
@@ -1768,7 +1914,7 @@ export default function FaceEditor() {
 
           {/* Inspector Flotante de Pivote */}
           {selectedSlot && selectedSlot.characterId && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#131826]/75 backdrop-blur-2xl border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_16px_40px_rgba(0,0,0,0.55)]">
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100vw-24px)] flex flex-wrap items-center justify-center gap-2 lg:gap-3 px-3 lg:px-4 py-2 lg:py-2.5 rounded-2xl bg-[#131826]/75 backdrop-blur-2xl border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_16px_40px_rgba(0,0,0,0.55)]">
               <span className="text-sm font-semibold text-amber-300 flex items-center gap-1.5">
                 <Crosshair size={15} /> Casillero {selectedSlot.slotIndex + 1}
               </span>
@@ -2153,7 +2299,7 @@ export default function FaceEditor() {
         </main>
 
         {/* SIDEBAR DERECHA: BANDEJA DE ROSTROS */}
-        <aside className="w-[288px] bg-[#0D1018]/90 backdrop-blur-xl border-l border-white/[0.1] flex flex-col p-3.5 gap-3 z-10 shrink-0">
+        <aside className="hidden lg:flex w-[288px] bg-[#0D1018]/90 backdrop-blur-xl border-l border-white/[0.1] flex-col p-3.5 gap-3 z-10 shrink-0">
           <div className="p-3.5 rounded-2xl bg-[#141926]/70 backdrop-blur-2xl border border-white/[0.12] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_32px_rgba(0,0,0,0.35)] flex-1 flex flex-col min-h-0">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
@@ -2268,6 +2414,211 @@ export default function FaceEditor() {
           </div>
         </aside>
       </div>
+
+      {/* BARRA INFERIOR MOBILE (< 1024px) */}
+      <nav className="flex lg:hidden h-[64px] px-3 bg-[#0F131D]/85 backdrop-blur-2xl border-t border-white/[0.12] items-center justify-around gap-2 z-20 shrink-0">
+        <button
+          onClick={() =>
+            setMobileDrawer((d) => (d === 'characters' ? 'none' : 'characters'))
+          }
+          className={`flex-1 min-h-[44px] rounded-xl border text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
+            mobileDrawer === 'characters'
+              ? 'bg-indigo-500/85 border-indigo-300/40 text-white'
+              : 'bg-white/[0.07] border-white/[0.14] text-slate-100'
+          }`}
+        >
+          <Layers size={16} />
+          <span>Personajes ({characters.length})</span>
+        </button>
+
+        <button
+          onClick={() =>
+            setMobileDrawer((d) => (d === 'photos' ? 'none' : 'photos'))
+          }
+          className={`flex-1 min-h-[44px] rounded-xl border text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer ${
+            mobileDrawer === 'photos'
+              ? 'bg-amber-400/90 border-amber-200/50 text-slate-950'
+              : 'bg-white/[0.07] border-white/[0.14] text-slate-100'
+          }`}
+        >
+          <ImageIcon size={16} />
+          <span>Rostros ({photos.length})</span>
+        </button>
+
+        <button
+          onClick={() => setShowNotesModal(true)}
+          aria-label="Notas"
+          className="min-w-[44px] min-h-[44px] rounded-xl bg-white/[0.07] border border-white/[0.14] text-amber-300 flex items-center justify-center cursor-pointer"
+        >
+          <Info size={18} />
+        </button>
+
+        <button
+          onClick={() => {
+            setTutorialStep(0);
+            setShowTutorial(true);
+          }}
+          aria-label="Guía"
+          className="min-w-[44px] min-h-[44px] rounded-xl bg-white/[0.07] border border-white/[0.14] text-indigo-300 flex items-center justify-center cursor-pointer"
+        >
+          <HelpCircle size={18} />
+        </button>
+      </nav>
+
+      {/* DRAWER MOBILE PARA PERSONAJES / ROSTROS */}
+      {mobileDrawer !== 'none' && (
+        <div
+          className="lg:hidden fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex flex-col justify-end"
+          onClick={() => setMobileDrawer('none')}
+        >
+          <div
+            className="w-full max-h-[75vh] rounded-t-3xl bg-[#131826]/95 backdrop-blur-2xl border-t border-white/[0.16] p-4 flex flex-col gap-3 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-white flex items-center gap-2">
+                {mobileDrawer === 'characters' ? (
+                  <>
+                    <Layers size={16} className="text-indigo-300" />
+                    Tocá un personaje para ubicarlo
+                  </>
+                ) : (
+                  <>
+                    <ImageIcon size={16} className="text-amber-300" />
+                    Tocá una cara para asignarla
+                  </>
+                )}
+              </h3>
+              <button
+                onClick={() => setMobileDrawer('none')}
+                className="w-10 h-10 rounded-full bg-white/[0.08] text-slate-200 flex items-center justify-center"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {mobileDrawer === 'characters' ? (
+              <>
+                {templateIndices.length > 1 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    <button
+                      onClick={() => setTemplateFilter('all')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${
+                        templateFilter === 'all'
+                          ? 'bg-indigo-500 text-white'
+                          : 'bg-white/[0.07] text-slate-300'
+                      }`}
+                    >
+                      Todos
+                    </button>
+                    {templateIndices.map((tIdx) => (
+                      <button
+                        key={`m-f-${tIdx}`}
+                        onClick={() => setTemplateFilter(tIdx)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${
+                          templateFilter === tIdx
+                            ? 'bg-indigo-500 text-white'
+                            : 'bg-white/[0.07] text-slate-300'
+                        }`}
+                      >
+                        P{tIdx + 1}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex-1 min-h-0 overflow-y-auto">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+                    {filteredCharacters.map((char) => (
+                      <button
+                        key={`m-c-${char.id}`}
+                        type="button"
+                        onClick={() => {
+                          if (!activeSheet) return;
+                          const targetIdx =
+                            selectedSlotIdx !== null
+                              ? selectedSlotIdx
+                              : activeSheet.slots.find((s) => !s.characterId)?.slotIndex ?? 0;
+                          assignCharacterToSlot(targetIdx, char.id);
+                          setMobileDrawer('none');
+                        }}
+                        className="relative aspect-[3/4] rounded-xl overflow-hidden border border-white/15 bg-white active:scale-95 transition-transform"
+                      >
+                        <img
+                          src={char.thumbUrl}
+                          alt={`${char.templateName} ${char.cellIndex + 1}`}
+                          className="w-full h-full object-contain"
+                        />
+                        <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-[11px] font-mono text-white">
+                          P{char.templateIndex + 1}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleAutoFillActiveSheet();
+                      setMobileDrawer('none');
+                    }}
+                    disabled={!photos.length || !characters.length || loading.autoFill}
+                    className="flex-1 min-h-[44px] rounded-xl bg-amber-400/90 text-slate-950 text-sm font-bold flex items-center justify-center gap-2"
+                  >
+                    <Sparkles size={15} /> Auto-completar hoja
+                  </button>
+                  <label className="min-h-[44px] px-4 rounded-xl bg-white/[0.08] border border-white/[0.14] text-white text-sm font-semibold flex items-center gap-1.5 cursor-pointer">
+                    <Upload size={15} /> Subir
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={loading.photos.active}
+                      className="hidden"
+                      onChange={handlePhotosUpload}
+                    />
+                  </label>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto">
+                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
+                    {photos.map((photo) => (
+                      <button
+                        key={`m-p-${photo.id}`}
+                        type="button"
+                        onClick={() => {
+                          if (!activeSheet) return;
+                          const targetIdx =
+                            selectedSlotIdx !== null && activeSheet.slots[selectedSlotIdx]?.characterId
+                              ? selectedSlotIdx
+                              : activeSheet.slots.find((s) => s.characterId && !s.photoId)?.slotIndex ??
+                                activeSheet.slots.find((s) => s.characterId)?.slotIndex;
+                          if (targetIdx === undefined) {
+                            setStatus('Primero elegí un personaje');
+                          } else {
+                            assignPhotoToSlot(targetIdx, photo.id);
+                          }
+                          setMobileDrawer('none');
+                        }}
+                        className="relative aspect-square rounded-xl overflow-hidden border border-white/15 bg-black/40 active:scale-95 transition-transform"
+                      >
+                        <img src={photo.url} alt="" className="w-full h-full object-cover" />
+                        {photo.faceBox && (
+                          <span className="absolute bottom-1 right-1 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0E1117]" />
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* MODAL TUTORIAL */}
       {showTutorial && (
