@@ -222,7 +222,6 @@ export default function FaceEditor() {
   });
 
   const [characters, setCharacters] = useState<CharacterItem[]>([]);
-  const [templateFilter, setTemplateFilter] = useState<number | 'all'>('all');
   const [sheets, setSheets] = useState<AssemblySheet[]>([createEmptySheet(1)]);
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
   const [photos, setPhotos] = useState<UploadedPhoto[]>([]);
@@ -1358,14 +1357,6 @@ export default function FaceEditor() {
     }, 150);
   };
 
-  const templateIndices = Array.from(new Set(characters.map((c) => c.templateIndex))).sort(
-    (a, b) => a - b
-  );
-  const filteredCharacters =
-    templateFilter === 'all'
-      ? characters
-      : characters.filter((c) => c.templateIndex === templateFilter);
-
   const photoProgressPercent =
     loading.photos.total > 0
       ? Math.round((loading.photos.current / loading.photos.total) * 100)
@@ -1746,7 +1737,7 @@ export default function FaceEditor() {
                   <Layers size={15} className="text-indigo-300" />
                 </div>
                 <span className="text-sm font-semibold tracking-tight text-white">
-                  1. Personajes ({filteredCharacters.length})
+                  1. Personajes ({characters.length})
                 </span>
               </div>
 
@@ -1778,42 +1769,13 @@ export default function FaceEditor() {
               </label>
             </div>
 
-            {/* Filtro por plantilla */}
-            {templateIndices.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-2.5 mb-2">
-                <button
-                  onClick={() => setTemplateFilter('all')}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
-                    templateFilter === 'all'
-                      ? 'bg-indigo-500/85 text-white border border-indigo-300/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
-                      : 'bg-white/[0.06] border border-white/[0.1] text-slate-300 hover:text-white hover:bg-white/[0.12]'
-                  }`}
-                >
-                  Todos
-                </button>
-                {templateIndices.map((tIdx) => (
-                  <button
-                    key={tIdx}
-                    onClick={() => setTemplateFilter(tIdx)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
-                      templateFilter === tIdx
-                        ? 'bg-indigo-500/85 text-white border border-indigo-300/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.2)]'
-                        : 'bg-white/[0.06] border border-white/[0.1] text-slate-300 hover:text-white hover:bg-white/[0.12]'
-                    }`}
-                  >
-                    P{tIdx + 1}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <p className="text-xs text-slate-300 leading-relaxed mb-2.5">
+            <p className="text-sm text-slate-200 leading-6 tracking-normal mb-3">
               Arrastrá un personaje a cualquier casillero de la grilla 4×3.
             </p>
 
             <div className="flex-1 min-h-0 overflow-y-auto pr-1">
               <div className="grid grid-cols-3 gap-2">
-                {filteredCharacters.map((char) => (
+                {characters.map((char) => (
                   <div
                     key={char.id}
                     draggable
@@ -2379,7 +2341,7 @@ export default function FaceEditor() {
               )}
             </button>
 
-            <p className="text-xs text-slate-300 leading-relaxed mb-2.5">
+            <p className="text-sm text-slate-200 leading-6 tracking-normal mb-3">
               Arrastrá una cara sobre un personaje colocado.
             </p>
 
@@ -2499,37 +2461,9 @@ export default function FaceEditor() {
 
             {mobileDrawer === 'characters' ? (
               <>
-                {templateIndices.length > 1 && (
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                    <button
-                      onClick={() => setTemplateFilter('all')}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${
-                        templateFilter === 'all'
-                          ? 'bg-indigo-500 text-white'
-                          : 'bg-white/[0.07] text-slate-300'
-                      }`}
-                    >
-                      Todos
-                    </button>
-                    {templateIndices.map((tIdx) => (
-                      <button
-                        key={`m-f-${tIdx}`}
-                        onClick={() => setTemplateFilter(tIdx)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 ${
-                          templateFilter === tIdx
-                            ? 'bg-indigo-500 text-white'
-                            : 'bg-white/[0.07] text-slate-300'
-                        }`}
-                      >
-                        P{tIdx + 1}
-                      </button>
-                    ))}
-                  </div>
-                )}
-
                 <div className="flex-1 min-h-0 overflow-y-auto">
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
-                    {filteredCharacters.map((char) => (
+                    {characters.map((char) => (
                       <button
                         key={`m-c-${char.id}`}
                         type="button"
@@ -2622,67 +2556,67 @@ export default function FaceEditor() {
 
       {/* MODAL TUTORIAL */}
       {showTutorial && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-3xl bg-[#131826]/85 backdrop-blur-2xl border border-white/[0.14] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden">
-            <div className="p-7">
-              <div className="flex items-center justify-between mb-4">
-                <span className="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/30 text-xs font-semibold tracking-wide">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-xl rounded-3xl bg-[#131826]/90 backdrop-blur-2xl border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_24px_60px_rgba(0,0,0,0.65)] overflow-hidden">
+            <div className="p-8 sm:p-9">
+              <div className="flex items-center justify-between mb-5">
+                <span className="px-3.5 py-1.5 rounded-full bg-indigo-500/20 text-indigo-200 border border-indigo-400/30 text-sm font-semibold">
                   Paso {tutorialStep + 1} de {TUTORIAL_STEPS.length}
                 </span>
                 <button
                   onClick={closeTutorial}
-                  className="text-sm text-slate-300 hover:text-white transition cursor-pointer"
+                  className="text-base text-slate-300 hover:text-white transition cursor-pointer px-2 py-1"
                 >
                   Omitir
                 </button>
               </div>
 
-              <h3 className="text-xl font-semibold text-white tracking-[-0.02em] mb-2.5">
+              <h3 className="text-2xl font-bold text-white tracking-normal leading-snug mb-3">
                 {TUTORIAL_STEPS[tutorialStep].title}
               </h3>
-              <p className="text-sm text-slate-200 leading-relaxed mb-4">
+              <p className="text-base text-slate-200 leading-7 tracking-normal mb-5">
                 {TUTORIAL_STEPS[tutorialStep].description}
               </p>
 
-              <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/25 text-sm text-amber-100 leading-relaxed">
+              <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-400/30 text-base text-amber-100 leading-relaxed">
                 {TUTORIAL_STEPS[tutorialStep].tip}
               </div>
 
-              <div className="flex items-center justify-between mt-6 pt-4 border-t border-white/[0.1]">
-                <div className="flex gap-1.5">
+              <div className="flex items-center justify-between mt-7 pt-5 border-t border-white/[0.12]">
+                <div className="flex gap-2">
                   {TUTORIAL_STEPS.map((_, i) => (
                     <span
                       key={i}
                       className={`h-2 rounded-full transition-all ${
-                        i === tutorialStep ? 'w-6 bg-indigo-400' : 'w-2 bg-white/20'
+                        i === tutorialStep ? 'w-7 bg-indigo-400' : 'w-2 bg-white/20'
                       }`}
                     />
                   ))}
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-3">
                   {tutorialStep > 0 && (
                     <button
                       onClick={() => setTutorialStep((s) => s - 1)}
-                      className="px-3.5 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.14] text-sm font-medium text-white flex items-center gap-1 transition cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/[0.14] text-base font-medium text-white flex items-center gap-1.5 transition cursor-pointer"
                     >
-                      <ChevronLeft size={15} /> Anterior
+                      <ChevronLeft size={17} /> Anterior
                     </button>
                   )}
 
                   {tutorialStep < TUTORIAL_STEPS.length - 1 ? (
                     <button
                       onClick={() => setTutorialStep((s) => s + 1)}
-                      className="px-4 py-2 rounded-xl bg-indigo-500/85 hover:bg-indigo-500 border border-indigo-300/35 text-white text-sm font-semibold flex items-center gap-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition cursor-pointer"
+                      className="px-5 py-2.5 rounded-xl bg-indigo-500/85 hover:bg-indigo-500 border border-indigo-300/35 text-white text-base font-semibold flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] transition cursor-pointer"
                     >
-                      Siguiente <ChevronRight size={15} />
+                      Siguiente <ChevronRight size={17} />
                     </button>
                   ) : (
                     <button
                       onClick={closeTutorial}
-                      className="px-4 py-2 rounded-xl bg-amber-400/95 hover:bg-amber-300 border border-amber-200/50 text-slate-950 text-sm font-bold flex items-center gap-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] transition cursor-pointer"
+                      className="px-5 py-2.5 rounded-xl bg-amber-400/95 hover:bg-amber-300 border border-amber-200/50 text-slate-950 text-base font-bold flex items-center gap-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] transition cursor-pointer"
                     >
-                      <Check size={15} strokeWidth={2.5} /> Comenzar
+                      <Check size={17} strokeWidth={2.5} /> Comenzar
                     </button>
                   )}
                 </div>
