@@ -1,6 +1,4 @@
-export const N8N_WEBHOOK_URL =
-  'https://n8n.joelbastonelopez.com/webhook/funny-face-studio-7f9a2c4e-8b1d-4e3a-9c5f-2026jbl';
-export const N8N_STUDIO_KEY = 'jbl-funny-2026';
+const STORAGE_ENDPOINT = '/api/storage';
 const LOCAL_CACHE_KEY = 'funny_face_studio_state_v2';
 
 export interface SavedSlotState {
@@ -34,11 +32,10 @@ export interface LoadResult {
 
 export async function loadProjectFromPi(): Promise<LoadResult> {
   try {
-    const res = await fetch(N8N_WEBHOOK_URL, {
+    const res = await fetch(STORAGE_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-studio-key': N8N_STUDIO_KEY,
       },
       body: JSON.stringify({ action: 'load' }),
     });
@@ -63,7 +60,7 @@ export async function loadProjectFromPi(): Promise<LoadResult> {
 
     return { data: null, updatedAt: json?.updatedAt || null, source: 'empty' };
   } catch (err) {
-    console.warn('No se pudo cargar desde Raspberry Pi (n8n), usando caché local:', err);
+    console.warn('No se pudo cargar desde la nube, usando caché local:', err);
     try {
       const raw = localStorage.getItem(LOCAL_CACHE_KEY);
       if (raw) {
@@ -93,11 +90,10 @@ export async function saveProjectToPi(
   saveProjectToLocalCache(state);
 
   try {
-    const res = await fetch(N8N_WEBHOOK_URL, {
+    const res = await fetch(STORAGE_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-studio-key': N8N_STUDIO_KEY,
       },
       body: JSON.stringify({ action: 'save', data: state }),
     });
@@ -110,7 +106,7 @@ export async function saveProjectToPi(
     if (json?.ok) {
       return { ok: true, updatedAt: json.updatedAt };
     }
-    return { ok: false, error: json?.error || 'Error desconocido en n8n' };
+    return { ok: false, error: json?.error || 'Error desconocido al guardar' };
   } catch (err) {
     return {
       ok: false,
