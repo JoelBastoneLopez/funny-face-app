@@ -2034,7 +2034,7 @@ export default function FaceEditor() {
                             ref={isSelected ? activeGroupRef : null}
                             x={anchorX}
                             y={anchorY}
-                            scaleX={slot.flipX ? -slot.scale : slot.scale}
+                            scaleX={slot.scale}
                             scaleY={slot.scale}
                             rotation={slot.rotation}
                             draggable
@@ -2075,8 +2075,9 @@ export default function FaceEditor() {
                           >
                             <KonvaImage
                               image={photoObj.img}
-                              x={-slot.faceCenterX}
+                              x={slot.flipX ? slot.faceCenterX : -slot.faceCenterX}
                               y={-slot.faceCenterY}
+                              scaleX={slot.flipX ? -1 : 1}
                             />
                           </Group>
                         )}
@@ -2135,6 +2136,7 @@ export default function FaceEditor() {
                 <Transformer
                   ref={transformerRef}
                   centeredScaling={false}
+                  flipEnabled={false}
                   keepRatio={true}
                   enabledAnchors={['top-left', 'top-right', 'bottom-left', 'bottom-right']}
                   rotateAnchorOffset={40}
