@@ -1861,12 +1861,12 @@ export default function FaceEditor() {
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,rgba(99,102,241,0.07),transparent_65%)] pointer-events-none" />
 
           {(loading.preloading || loading.templates.active || loading.exporting) && (
-            <div className="absolute inset-0 z-30 bg-[#080A0F]/80 backdrop-blur-md flex flex-col items-center justify-center gap-3">
-              <div className="px-6 py-4 rounded-2xl bg-[#151923] border border-white/10 shadow-2xl flex items-center gap-3.5 animate-slow-glow">
-                <Loader2 size={22} className="text-amber-400 animate-spin" />
-                <div>
-                  <p className="text-xs font-semibold text-white">{status}</p>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
+            <div className="absolute inset-0 z-30 bg-[#080A0F]/80 backdrop-blur-md flex flex-col items-center justify-center p-4">
+              <div className="px-8 py-6 rounded-3xl bg-[#131826]/85 backdrop-blur-2xl border border-white/[0.16] shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_20px_50px_rgba(0,0,0,0.6)] flex items-center gap-4 animate-slow-glow max-w-md w-full">
+                <Loader2 size={30} className="text-amber-400 animate-spin shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-base sm:text-lg font-semibold text-white leading-snug">{status}</p>
+                  <p className="text-sm text-slate-300 mt-1">
                     Preparando el estudio de edición...
                   </p>
                 </div>
